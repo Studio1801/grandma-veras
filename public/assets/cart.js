@@ -1,0 +1,310 @@
+// Ordering straight from the menu sheets: add dishes, then check out in a side panel.
+import { MENU, priceLine, money, pickupSpots, upcomingDates, spotWindow, prettyDate } from './core.js';
+import { loadHours } from './site.js';
+
+const STORE = 'gv-cart';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let menu = MENU;
+let ITEMS = {};
+const indexItems = () => { ITEMS = Object.fromEntries(menu.flatMap(g => g.items).map(i => [i.id, i])); };
+indexItems();
+let cart = [];
+let hours = null;
+let opener = null;
+
+try { cart = JSON.parse(sessionStorage.getItem(STORE) || '[]').filter(l => priceLine(l.key, l.size, l.qty, menu)); } catch { cart = []; }
+const save = () => { try { sessionStorage.setItem(STORE, JSON.stringify(cart)); } catch {} };
+const priced = () => cart.map(l => priceLine(l.key, l.size, l.qty, menu)).filter(Boolean);
+
+function addToCart(key, size, qty = 1) {
+  const line = cart.find(l => l.key === key && l.size === size);
+  if (line) line.qty = Math.min(50, line.qty + qty);
+  else cart.push({ key, size, qty });
+  save();
+  refresh();
+}
+
+function setQty(index, qty) {
+  if (qty <= 0) cart.splice(index, 1);
+  else cart[index].qty = Math.min(50, qty);
+  save();
+  refresh();
+}
+
+/* Order bar and drawer, built once */
+document.body.insertAdjacentHTML('beforeend', `
+<button type="button" class="order-bar" data-open-cart hidden>
+  <span class="order-bar-count" data-bar-count></span>
+  <span data-bar-text>Your order</span>
+  <span class="order-bar-go">Review <span aria-hidden="true">\u2192</span></span>
+</button>
+<div class="drawer-shade" data-close-cart hidden></div>
+<aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
+  <div class="drawer-inner" data-drawer-body>
+    <header class="drawer-head">
+      <h2 id="drawer-title" tabindex="-1">Your order</h2>
+      <button type="button" class="drawer-close" data-close-cart aria-label="Close">\u00d7</button>
+    </header>
+    <form class="drawer-form" data-cart-form novalidate>
+      <ul class="cart-lines" data-cart-lines></ul>
+      <p class="cart-total" data-cart-total></p>
+      <p class="cart-pay">Prices from the current menu. You pay when you pick up.</p>
+
+      <fieldset>
+        <legend>Where will you pick up?</legend>
+        <div class="choices" data-spots><p class="hint">Loading pickup spots\u2026</p></div>
+        <p class="err" data-err="spot"></p>
+      </fieldset>
+      <fieldset>
+        <legend>Which day?</legend>
+        <p class="hint" data-dates-hint>Pick a spot and we'll show the days it's open.</p>
+        <div class="dates" data-dates></div>
+        <p class="err" data-err="date"></p>
+      </fieldset>
+      <fieldset>
+        <legend>Your details</legend>
+        <div class="field"><label for="c-name">Name for the order</label><input id="c-name" name="name" autocomplete="name" required><p class="err" data-err="name"></p></div>
+        <div class="field"><label for="c-phone">Phone</label><input id="c-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" required><p class="err" data-err="phone"></p></div>
+        <div class="field"><label for="c-notes">Anything we should know? <span class="opt">(optional, like juice add-ins)</span></label><textarea id="c-notes" name="notes" maxlength="400"></textarea></div>
+        <div class="hp" aria-hidden="true"><label for="c-website">Leave this empty</label><input id="c-website" name="website" tabindex="-1" autocomplete="off"></div>
+      </fieldset>
+      <button class="btn wide" type="submit" data-submit>Place order</button>
+      <p class="err" data-err="form"></p>
+    </form>
+  </div>
+</aside>`);
+
+const bar = document.querySelector('.order-bar');
+const shade = document.querySelector('.drawer-shade');
+const drawer = document.querySelector('.drawer');
+const form = drawer.querySelector('[data-cart-form]');
+const $ = s => drawer.querySelector(s);
+const setErr = (k, m) => { const el = drawer.querySelector(`[data-err="${k}"]`); if (el) el.textContent = m || ''; };
+
+function refresh() {
+  const lines = priced();
+  const count = lines.reduce((n, l) => n + l.qty, 0);
+  const total = lines.reduce((n, l) => n + l.total, 0);
+
+  bar.hidden = !count;
+  bar.querySelector('[data-bar-count]').textContent = count;
+  bar.querySelector('[data-bar-text]').textContent = `${count === 1 ? 'item' : 'items'} \u00b7 ${money(total)}`;
+
+  document.querySelectorAll('[data-count]').forEach(el => {
+    const id = el.dataset.count;
+    const n = cart.filter(l => l.key === id || l.key.startsWith(id + '.')).reduce((s, l) => s + l.qty, 0);
+    el.hidden = !n;
+    el.textContent = n ? `${n} in your order` : '';
+  });
+
+  const list = $('[data-cart-lines]');
+  if (list) {
+    list.innerHTML = cart.length ? cart.map((l, i) => {
+      const p = priceLine(l.key, l.size, l.qty, menu);
+      if (!p) return '';
+      return `<li>
+        <span class="cl-name">${esc(p.name)}${p.size ? ` <small>${esc(p.size)}</small>` : ''}</span>
+        <span class="stepper small"><button type="button" data-line="${i}" data-d="-1" aria-label="One less">\u2212</button><output>${p.qty}</output><button type="button" data-line="${i}" data-d="1" aria-label="One more">+</button></span>
+        <span class="cl-total">${money(p.total)}</span>
+      </li>`;
+    }).join('') : '<li class="empty">Nothing yet. Tap + on the menu to add something.</li>';
+    $('[data-cart-total]').innerHTML = count ? `<span>Estimated total</span><span>${money(total)}</span>` : '';
+  }
+}
+
+function renderSpots() {
+  const box = $('[data-spots]');
+  if (!box || !hours) return;
+  const keep = form.elements.spot && form.elements.spot.value;
+  box.innerHTML = pickupSpots(hours).map(s => `<label class="choice">
+    <input type="radio" name="spot" value="${esc(s.id)}"${s.id === keep ? ' checked' : ''}>
+    <span><strong>${esc(s.label)}</strong><small>${esc(s.id === 'kitchen' ? 'Weekdays at ' + s.detail : s.detail + (s.market.place ? ', ' + s.market.place : ''))}</small></span>
+  </label>`).join('');
+  renderDates();
+}
+
+function renderDates() {
+  const spotId = form.elements.spot && form.elements.spot.value;
+  const box = $('[data-dates]');
+  if (!spotId) { box.innerHTML = ''; return; }
+  const dates = upcomingDates(hours, spotId, spotId === 'kitchen' ? 10 : 6);
+  $('[data-dates-hint]').textContent = dates.length ? 'The next days you can pick up there.' : 'No pickup days coming up there. Please call us.';
+  box.innerHTML = dates.map(d => `<label class="choice">
+    <input type="radio" name="date" value="${d}">
+    <span><strong>${esc(prettyDate(d, { weekday: 'short', month: 'short', day: 'numeric' }))}</strong><small>${esc(spotWindow(hours, spotId, d))}</small></span>
+  </label>`).join('');
+}
+
+function openCart(from) {
+  opener = from || document.activeElement;
+  shade.hidden = false;
+  drawer.hidden = false;
+  document.documentElement.classList.add('cart-open');
+  requestAnimationFrame(() => { drawer.classList.add('is-open'); shade.classList.add('is-open'); });
+  refresh();
+  setTimeout(() => { const h = drawer.querySelector('h2'); if (h) h.focus(); }, 30);
+}
+
+function closeCart() {
+  drawer.classList.remove('is-open');
+  shade.classList.remove('is-open');
+  document.documentElement.classList.remove('cart-open');
+  setTimeout(() => { drawer.hidden = true; shade.hidden = true; }, 220);
+  if (opener && opener.focus) opener.focus();
+}
+
+/* Dish buttons and the small chooser on the paper */
+document.addEventListener('click', e => {
+  const plus = e.target.closest('[data-add]');
+  if (plus) {
+    const id = plus.dataset.add;
+    const item = ITEMS[id];
+    const picker = document.getElementById('pk-' + id);
+    if (picker) {
+      const show = picker.hidden;
+      document.querySelectorAll('.picker').forEach(p => { p.hidden = true; });
+      document.querySelectorAll('[data-add][aria-expanded]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+      picker.hidden = !show;
+      plus.setAttribute('aria-expanded', String(show));
+      if (show) { const first = picker.querySelector('input'); if (first) first.focus({ preventScroll: true }); }
+    } else {
+      addToCart(id, item.sizes[0].id);
+      plus.classList.add('bump');
+      setTimeout(() => plus.classList.remove('bump'), 400);
+    }
+    return;
+  }
+
+  const step = e.target.closest('[data-pstep]');
+  if (step) {
+    const input = step.parentElement.querySelector('input');
+    input.value = Math.max(1, Math.min(50, (Number.parseInt(input.value, 10) || 1) + Number(step.dataset.pstep)));
+    return;
+  }
+
+  const addBtn = e.target.closest('[data-picker-add]');
+  if (addBtn) {
+    const id = addBtn.dataset.pickerAdd;
+    const item = ITEMS[id];
+    const picker = document.getElementById('pk-' + id);
+    const err = picker.querySelector('.picker-err');
+    const flavor = picker.querySelector(`input[name="f-${id}"]:checked`);
+    const size = picker.querySelector(`input[name="s-${id}"]:checked`);
+    if (item.flavors && !flavor) { err.textContent = id === 'empanadas' ? 'Pick a filling first.' : 'Pick a flavor first.'; return; }
+    err.textContent = '';
+    const qty = Number.parseInt(picker.querySelector('.qty').value, 10) || 1;
+    addToCart(item.flavors ? `${id}.${flavor.value}` : id, size ? size.value : item.sizes[0].id, qty);
+    picker.querySelector('.qty').value = 1;
+    if (flavor) flavor.checked = false;
+    picker.hidden = true;
+    const plusBtn = document.querySelector(`[data-add="${id}"]`);
+    if (plusBtn) { plusBtn.setAttribute('aria-expanded', 'false'); plusBtn.focus({ preventScroll: true }); }
+    return;
+  }
+
+  if (e.target.closest('[data-open-cart]')) { openCart(e.target.closest('[data-open-cart]')); return; }
+  if (e.target.closest('[data-close-cart]')) { closeCart(); return; }
+
+  const line = e.target.closest('[data-line]');
+  if (line) {
+    const i = Number(line.dataset.line);
+    setQty(i, cart[i].qty + Number(line.dataset.d));
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !drawer.hidden) closeCart();
+});
+
+form.addEventListener('input', e => {
+  if (e.target.name === 'spot') { renderDates(); setErr('spot'); }
+  if (e.target.name === 'date') setErr('date');
+  if (e.target.name === 'name') setErr('name');
+  if (e.target.name === 'phone') setErr('phone');
+});
+
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  ['spot', 'date', 'name', 'phone', 'form'].forEach(k => setErr(k));
+  const payload = {
+    items: cart.map(l => ({ key: l.key, size: l.size, qty: l.qty })),
+    spot: form.elements.spot ? form.elements.spot.value : '',
+    date: form.elements.date ? form.elements.date.value : '',
+    name: form.elements.name.value,
+    phone: form.elements.phone.value,
+    notes: form.elements.notes.value,
+    website: form.elements.website.value
+  };
+  const local = {};
+  if (!payload.items.length) local.form = 'Add something from the menu first.';
+  if (!payload.spot) local.spot = 'Choose where to pick up.';
+  else if (!payload.date) local.date = 'Choose a pickup day.';
+  if (payload.name.trim().length < 2) local.name = 'Add the name for the order.';
+  const digits = payload.phone.replace(/\D/g, '');
+  if (digits.length < 10 || digits.length > 11) local.phone = 'Add a phone number we can call or text.';
+  if (Object.keys(local).length) {
+    Object.entries(local).forEach(([k, v]) => setErr(k, v));
+    const first = drawer.querySelector('.err:not(:empty)');
+    if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return;
+  }
+  const btn = $('[data-submit]');
+  btn.disabled = true;
+  btn.textContent = 'Sending\u2026';
+  try {
+    const r = await fetch('/api/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      if (data.fields) Object.entries(data.fields).forEach(([k, v]) => setErr(k, v));
+      setErr('form', data.error || 'Something went wrong. Please call 240-994-6434.');
+      return;
+    }
+    showConfirmation(data);
+  } catch {
+    setErr('form', 'We could not reach the bakery. Check your connection, or call 240-994-6434.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Place order';
+  }
+});
+
+function showConfirmation(o) {
+  cart = [];
+  save();
+  refresh();
+  form.reset();
+  renderDates();
+  const body = $('[data-drawer-body]');
+  const saved = body.innerHTML;
+  body.innerHTML = `<header class="drawer-head"><h2 id="drawer-title" tabindex="-1">Thank you, ${esc(o.customer.name.split(' ')[0])}.</h2><button type="button" class="drawer-close" data-close-cart aria-label="Close">\u00d7</button></header>
+  <div class="confirm">
+    <p>Your order is in. Show this number when you pick up.</p>
+    <span class="code">${esc(o.id)}</span>
+    <dl>
+      <dt>Pickup</dt><dd>${esc(o.pickup.dateLabel)}, ${esc(o.pickup.window)}</dd>
+      <dt>Where</dt><dd>${esc(o.pickup.place)}<br>${esc(o.pickup.address)}</dd>
+      <dt>Items</dt><dd>${o.items.map(i => `${esc(i.name)}${i.size ? ' (' + esc(i.size) + ')' : ''} \u00d7 ${i.qty}`).join('<br>')}</dd>
+      <dt>Estimated</dt><dd>${money(o.total)}, paid at pickup</dd>
+    </dl>
+    <p>Need to change something? Call us at <a href="tel:+12409946434">240-994-6434</a>.</p>
+    <button type="button" class="btn wide" data-done>Done</button>
+  </div>`;
+  body.querySelector('h2').focus();
+  body.querySelector('[data-done]').addEventListener('click', () => {
+    closeCart();
+    setTimeout(() => { body.innerHTML = saved; location.reload(); }, 240);
+  });
+}
+
+// The owner may have changed the menu: use the saved one and drop anything no longer sold.
+document.addEventListener('gv:content', e => {
+  menu = e.detail.menu || MENU;
+  indexItems();
+  cart = cart.filter(l => priceLine(l.key, l.size, l.qty, menu));
+  save();
+  refresh();
+});
+
+refresh();
+loadHours().then(data => { hours = data; renderSpots(); });
+window.__refreshCart = () => loadHours().then(data => { hours = data; renderSpots(); refresh(); });

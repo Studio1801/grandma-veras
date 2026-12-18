@@ -1,0 +1,357 @@
+// Shared by the browser and the API. Hours, markets and menu live here.
+// Default hours are only used until Nathaniel saves his own from /owner.
+
+export const TZ = 'America/New_York';
+
+export const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+export const DAY_NAMES = {
+  sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday',
+  thu: 'Thursday', fri: 'Friday', sat: 'Saturday'
+};
+
+export const DEFAULT_HOURS = {
+  kitchen: {
+    name: 'Our kitchen',
+    address: '416 N Stonestreet Ave, Rockville, MD 20850',
+    days: {
+      mon: { open: true, from: '09:00', to: '14:00' },
+      tue: { open: true, from: '09:00', to: '14:00' },
+      wed: { open: true, from: '09:00', to: '14:00' },
+      thu: { open: true, from: '09:00', to: '14:00' },
+      fri: { open: true, from: '09:00', to: '14:00' },
+      sat: { open: false, from: '09:00', to: '14:00' },
+      sun: { open: false, from: '09:00', to: '14:00' }
+    }
+  },
+  markets: [
+    {
+      id: 'kensington',
+      name: 'Kensington Farmers Market',
+      day: 'sat',
+      from: '09:00',
+      to: '13:00',
+      place: 'Historic Train Station',
+      address: '3701 Howard Ave, Kensington, MD 20895',
+      note: 'Year round.',
+      confirmed: false
+    },
+    {
+      id: 'bethesda',
+      name: 'Bethesda Central Farm Market',
+      day: 'sun',
+      from: '09:00',
+      to: '13:30',
+      place: 'Bethesda Elementary School lot',
+      address: '7600 Arlington Rd, Bethesda, MD 20814',
+      note: 'Year round. Closes at 1 PM from January to March.',
+      confirmed: false
+    }
+  ],
+  notice: '',
+  updatedAt: null
+};
+
+// Menu, from Grandma Vera's printed menus (December 2026).
+const one = price => [{ id: 'each', label: 'Each', price }];
+const smLg = (sm, lg) => [{ id: 'small', label: 'Small', price: sm }, { id: 'large', label: 'Large', price: lg }];
+const juice = (s, m, l, j) => [{ id: 'small', label: 'Small', price: s }, { id: 'medium', label: 'Medium', price: m }, { id: 'large', label: 'Large', price: l }, { id: 'jumbo', label: 'Jumbo', price: j }];
+
+export const MENU = [
+  {
+    group: 'Savory',
+    blurb: 'Baked in our Rockville kitchen.',
+    items: [
+      {
+        id: 'empanadas', name: 'Empanadas', one: 'Empanada', sizes: smLg(3, 8),
+        flavors: [
+          { id: 'beef', name: 'Ground beef and potato' },
+          { id: 'chicken', name: 'Shredded chicken and sun-dried tomato' },
+          { id: 'chorizo', name: 'Chorizo and rice' },
+          { id: 'spinach', name: 'Spinach, cheese and potato' },
+          { id: 'corn', name: 'Sweet corn and cheese' },
+          { id: 'bacon', name: 'Bacon, egg and cheese' },
+          { id: 'mushroom', name: 'Shiitake, bella and porcini mushroom' }
+        ]
+      },
+      { id: 'pao-de-queijo', name: 'Pão de queijo', sub: 'Brazilian cheese bread', desc: 'Crisp outside, soft and chewy inside.', sizes: one(2) }
+    ]
+  },
+  {
+    group: 'Soups and stews',
+    blurb: 'Seasonal soups and specials. Ask what is on this week.',
+    items: [
+      { id: 'moqueca', name: 'Brazilian fish stew', sub: 'Moqueca', desc: 'The large serves two to three.', sizes: smLg(14, 24) },
+      { id: 'lentil', name: 'Red and yellow lentil soup', desc: 'Vegan, with dried apricots and spices.', sizes: smLg(12, 20) },
+      { id: 'black-beans', name: 'Brazilian black beans with stewed beef', desc: '', sizes: smLg(14, 24) },
+      { id: 'butternut', name: 'Roasted butternut squash soup', desc: 'Seasonal.', sizes: smLg(12, 24) }
+    ]
+  },
+  {
+    group: 'Sweets',
+    blurb: '',
+    items: [
+      {
+        id: 'scones', name: 'Scones', one: 'Scone', sizes: one(3),
+        flavors: [
+          { id: 'blueberry', name: 'Blueberry' },
+          { id: 'mixed-berry', name: 'Mixed berry' },
+          { id: 'cranberry-orange', name: 'Cranberry orange' },
+          { id: 'raspberry-walnut', name: 'Raspberry walnut' },
+          { id: 'lemon-ginger', name: 'Lemon ginger' },
+          { id: 'chocolate-oreo', name: 'Chocolate chip Oreo' },
+          { id: 'dark-chocolate-espresso', name: 'Dark chocolate espresso' }
+        ]
+      },
+      { id: 'churros', name: 'Churros', desc: '', sizes: one(3) },
+      { id: 'apple-turnover', name: 'Apple turnover', desc: '', sizes: one(4) },
+      { id: 'chocolate-chip-cookie', name: 'Chocolate chip cookie', desc: '', sizes: one(3) },
+      { id: 'coffee-cake', name: 'Blueberry coffee cake', desc: '', sizes: one(3) }
+    ]
+  },
+  {
+    group: 'Fresh pressed juice',
+    blurb: 'Add kale, ginger, beet or carrot to any juice for $1 each.',
+    items: [
+      { id: 'morning-kick', name: 'Morning Kick', desc: 'Orange, apple, lemon and ginger.', sizes: juice(5, 8, 10, 15) },
+      { id: 'green-machine', name: 'Green Machine', desc: 'Apple, kale, lemon and ginger.', sizes: juice(5, 8, 10, 15) },
+      { id: 'pure-orange', name: 'Pure Orange', desc: 'Just oranges.', sizes: juice(6, 9, 11, 16) },
+      { id: 'boosted', name: 'Boosted', desc: 'Orange, carrot, beet and lemon.', sizes: juice(6, 9, 11, 16) },
+      { id: 'turkish-sunrise', name: 'Turkish Sunrise', desc: 'Orange and carrot. Add lemon and ginger at no charge.', sizes: juice(6, 9, 11, 16) }
+    ]
+  }
+];
+
+export const money = n => '$' + (Number.isInteger(n) ? n : n.toFixed(2));
+
+export function priceText(item) {
+  return item.sizes.length === 1 ? money(item.sizes[0].price) : item.sizes.map(s => `${s.label} ${money(s.price)}`).join(' · ');
+}
+
+// Everything a customer can put in the order form, one line per item or flavor.
+export function orderLines(menu = MENU) {
+  const out = [];
+  for (const g of menu) for (const item of g.items) {
+    if (item.hidden) continue;
+    if (item.flavors) for (const f of item.flavors) out.push({ key: `${item.id}.${f.id}`, group: g.group, item, flavor: f.name, name: item.one || item.name, sizes: item.sizes });
+    else out.push({ key: item.id, group: g.group, item, flavor: '', name: item.name, sizes: item.sizes });
+  }
+  return out;
+}
+
+export function priceLine(key, sizeId, qty, menu = MENU) {
+  const line = orderLines(menu).find(l => l.key === key);
+  if (!line) return null;
+  const size = line.sizes.find(s => s.id === sizeId) || (line.sizes.length === 1 ? line.sizes[0] : null);
+  const n = Number.parseInt(qty, 10);
+  if (!size || !(n > 0 && n <= 50)) return null;
+  const label = line.flavor ? `${line.name}, ${line.flavor}` : line.name;
+  return { key, name: label, size: line.sizes.length > 1 ? size.label : '', qty: n, price: size.price, total: size.price * n };
+}
+
+export function fmtTime(hhmm) {
+  if (!hhmm) return '';
+  const [h, m] = hhmm.split(':').map(Number);
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = ((h + 11) % 12) + 1;
+  return m ? `${h12}:${String(m).padStart(2, '0')} ${suffix}` : `${h12} ${suffix}`;
+}
+
+export function fmtRange(from, to) {
+  return `${fmtTime(from)} to ${fmtTime(to)}`;
+}
+
+// Today's date in Rockville as YYYY-MM-DD.
+export function todayYMD(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+export function addDays(ymd, n) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + n));
+  return t.toISOString().slice(0, 10);
+}
+
+export function dayKey(ymd) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+}
+
+export function prettyDate(ymd, opts = { weekday: 'long', month: 'long', day: 'numeric' }) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Intl.DateTimeFormat('en-US', { ...opts, timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+// Pickup spots built from the current hours data.
+export function pickupSpots(data) {
+  const spots = [{
+    id: 'kitchen',
+    label: 'Our kitchen in Rockville',
+    detail: data.kitchen.address,
+    days: DAYS.filter(k => data.kitchen.days[k] && data.kitchen.days[k].open)
+  }];
+  for (const m of data.markets) {
+    spots.push({ id: m.id, label: m.name, detail: `${DAY_NAMES[m.day]}s, ${fmtRange(m.from, m.to)}`, days: [m.day], market: m });
+  }
+  return spots;
+}
+
+export function spotWindow(data, spotId, ymd) {
+  if (spotId === 'kitchen') {
+    const d = data.kitchen.days[dayKey(ymd)];
+    return d && d.open ? fmtRange(d.from, d.to) : null;
+  }
+  const m = data.markets.find(x => x.id === spotId);
+  return m && m.day === dayKey(ymd) ? fmtRange(m.from, m.to) : null;
+}
+
+// Next pickup dates for a spot, starting tomorrow (one day notice).
+export function upcomingDates(data, spotId, count = 8, horizon = 42, now = new Date()) {
+  const out = [];
+  const today = todayYMD(now);
+  for (let i = 1; i <= horizon && out.length < count; i++) {
+    const ymd = addDays(today, i);
+    if (spotWindow(data, spotId, ymd)) out.push(ymd);
+  }
+  return out;
+}
+
+export function isValidHours(data) {
+  if (!data || typeof data !== 'object' || !data.kitchen || !Array.isArray(data.markets)) return false;
+  const t = /^([01]\d|2[0-3]):[0-5]\d$/;
+  for (const k of DAYS) {
+    const d = data.kitchen.days && data.kitchen.days[k];
+    if (!d || typeof d.open !== 'boolean' || !t.test(d.from) || !t.test(d.to)) return false;
+  }
+  if (data.markets.length > 8) return false;
+  for (const m of data.markets) {
+    if (!m.id || !/^[a-z0-9-]{1,40}$/.test(m.id) || !m.name || !DAYS.includes(m.day) || !t.test(m.from) || !t.test(m.to)) return false;
+  }
+  return true;
+}
+
+/* Words and photos Nathaniel can change from the owner page */
+export const COPY_FIELDS = [
+  { key: 'heroSince', label: 'Small line above the headline', type: 'line' },
+  { key: 'heroTitle', label: 'Big headline', type: 'text', hint: 'A new line starts a new line. Put *stars* around a word to make it italic.' },
+  { key: 'heroSub', label: 'Line under the headline', type: 'text' },
+  { key: 'storyTitle', label: 'Story heading', type: 'line' },
+  { key: 'storyDate', label: 'Under the story heading', type: 'line' },
+  { key: 'storyBody', label: 'The story', type: 'long', hint: 'Leave an empty line between paragraphs.' },
+  { key: 'signName', label: 'Signed by', type: 'line' },
+  { key: 'signRole', label: 'Under the name', type: 'line' },
+  { key: 'menuKicker', label: 'Small line above the menu heading', type: 'line' },
+  { key: 'menuTitle', label: 'Menu heading', type: 'line' },
+  { key: 'menuIntro', label: 'Line under the menu heading', type: 'text' },
+  { key: 'menuFlag', label: 'Red note under the menu steps', type: 'line', hint: 'Leave empty to hide it.' },
+  { key: 'marketsTitle', label: 'Markets heading', type: 'line' },
+  { key: 'igLine', label: 'Instagram line', type: 'line' },
+  { key: 'footerNote', label: 'Note on the Find us card', type: 'text' }
+];
+
+export const DEFAULT_COPY = {
+  heroSince: 'since 1994',
+  heroTitle: "Vera's recipes,\nstill baked by *family*.",
+  heroSub: 'Empanadas, cheese bread, scones and fresh pressed juice. Order ahead and pick up in Rockville, or come find us at the market on the weekend.',
+  storyTitle: "It started in Vera's kitchen.",
+  storyDate: 'Severna Park, 1994',
+  storyBody: 'My grandmother Vera opened her restaurant in Severna Park in 1994. For years it was a local favorite, known for her entrees and her European breads and pastries.\n\nI spent my summers in that kitchen, helping her and learning how she did things. When the restaurant closed, we kept baking.\n\nToday I bake from her recipes in Rockville, and you\'ll find us at the Kensington and Bethesda markets every weekend.',
+  signName: 'Nathaniel',
+  signRole: "Vera's grandson",
+  menuKicker: 'The menu',
+  menuTitle: 'Order ahead, pick up fresh.',
+  menuIntro: "Choose what you'd like right here and collect it at our Rockville kitchen or at the market. Nothing is charged online.",
+  menuFlag: 'which items can be pre-ordered: to confirm',
+  marketsTitle: "Weekends, we're at the market.",
+  igLine: 'See what came out of the oven this week.',
+  footerNote: "A kitchen, not a shop. Order ahead and we'll have it ready."
+};
+
+export const PHOTO_SLOTS = [
+  { key: 'story1', label: 'Story, big photo' },
+  { key: 'story2', label: 'Story, small photo' },
+  { key: 'trailer', label: 'Bottom of the page' }
+];
+
+export const DEFAULT_PHOTOS = {
+  story1: { src: '/photos/story-1.jpg', alt: "Two bakers in white coats behind a counter of bread rolls, baguettes and pastries in Grandma Vera's original bakery", caption: 'from the family album' },
+  story2: { src: '/photos/story-2.jpg', alt: "Newspaper vendor spotlight on Grandma Vera's Bakery with a photo of Nathaniel at the market stand", caption: 'we made the paper!' },
+  trailer: { src: '/photos/hero-right.jpg', alt: "Grandma Vera's black food trailer at the market, with the empanada warmer, scones and juice in the window", caption: 'Look for the black trailer on weekends.' },
+  goods: [
+    { src: '/photos/goods-empanadas.jpg', caption: 'Empanadas', alt: 'Empanadas stacked in the warmer with handwritten flavor labels' },
+    { src: '/photos/goods-scones.jpg', caption: 'Scones', alt: 'Mixed berry and lemon ginger scones' },
+    { src: '/photos/goods-coffee-cake.jpg', caption: 'Blueberry coffee cake', alt: 'A square of blueberry coffee cake with crumb topping' },
+    { src: '/photos/goods-juice.jpg', caption: 'Fresh pressed juice', alt: 'A cup of fresh pressed juice with orange and carrot' },
+    { src: '/photos/goods-churros.jpg', caption: 'Churros', alt: 'Fresh churros on paper' },
+    { src: '/photos/goods-cookies.jpg', caption: 'Chocolate chip cookies', alt: 'Chocolate chip cookies in a tray' }
+  ]
+};
+
+export const DEFAULT_CONTENT = { menu: MENU, copy: DEFAULT_COPY, photos: DEFAULT_PHOTOS, updatedAt: null };
+
+export const slug = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+
+const htmlEsc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// Owner text to safe HTML: *word* becomes italic, a new line becomes a line break.
+export function fmtCopy(text) {
+  return htmlEsc(text).replace(/\*([^*\n]+)\*/g, '<em>$1</em>').replace(/\n/g, '<br>');
+}
+export function fmtParas(text) {
+  return String(text || '').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean).map(p => `<p>${fmtCopy(p)}</p>`).join('');
+}
+
+const str = (v, max) => String(v ?? '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
+const okSrc = v => typeof v === 'string' && (/^\/photos\/[a-z0-9-]+\.(jpg|jpeg|png|webp)$/.test(v) || /^\/api\/photo\?p=photos%2F[A-Za-z0-9._%-]+$/.test(v) || /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v));
+
+// Cleans whatever the owner page sends, so the public site never breaks.
+export function cleanContent(input) {
+  const out = { menu: [], copy: {}, photos: {}, updatedAt: new Date().toISOString() };
+  const groups = Array.isArray(input && input.menu) ? input.menu.slice(0, 12) : [];
+  const usedItems = new Set();
+  for (const g of groups) {
+    const group = { group: str(g.group, 60) || 'Menu', blurb: str(g.blurb, 200), items: [] };
+    for (const it of (Array.isArray(g.items) ? g.items.slice(0, 40) : [])) {
+      const name = str(it.name, 80);
+      if (!name) continue;
+      let id = slug(it.id || name) || 'item';
+      while (usedItems.has(id)) id += '-2';
+      usedItems.add(id);
+      const sizes = [];
+      const usedSizes = new Set();
+      for (const z of (Array.isArray(it.sizes) ? it.sizes.slice(0, 6) : [])) {
+        const price = Math.round(Number(z.price) * 100) / 100;
+        if (!(price >= 0 && price <= 1000)) continue;
+        const label = str(z.label, 24) || 'Each';
+        let sid = slug(label) || 'each';
+        while (usedSizes.has(sid)) sid += '-2';
+        usedSizes.add(sid);
+        sizes.push({ id: sid, label, price });
+      }
+      if (!sizes.length) continue;
+      const item = { id, name, sizes };
+      if (str(it.sub, 60)) item.sub = str(it.sub, 60);
+      item.desc = str(it.desc, 240);
+      if (str(it.one, 60)) item.one = str(it.one, 60);
+      const flavors = [];
+      const usedF = new Set();
+      for (const f of (Array.isArray(it.flavors) ? it.flavors.slice(0, 30) : [])) {
+        const fname = str(f.name, 80);
+        if (!fname) continue;
+        let fid = slug(f.id || fname) || 'flavor';
+        while (usedF.has(fid)) fid += '-2';
+        usedF.add(fid);
+        flavors.push({ id: fid, name: fname });
+      }
+      if (flavors.length) item.flavors = flavors;
+      if (it.hidden) item.hidden = true;
+      group.items.push(item);
+    }
+    out.menu.push(group);
+  }
+  const copy = (input && input.copy) || {};
+  for (const f of COPY_FIELDS) out.copy[f.key] = str(copy[f.key] ?? DEFAULT_COPY[f.key], f.type === 'long' ? 2000 : 400);
+  const photos = (input && input.photos) || {};
+  const photo = (p, d) => ({ src: okSrc(p && p.src) ? p.src : d.src, alt: str(p && p.alt, 200) || d.alt, caption: str(p && p.caption, 120) });
+  for (const slot of PHOTO_SLOTS) out.photos[slot.key] = photo(photos[slot.key], DEFAULT_PHOTOS[slot.key]);
+  out.photos.goods = DEFAULT_PHOTOS.goods.map((d, i) => photo((photos.goods || [])[i], d));
+  return out;
+}
