@@ -167,12 +167,12 @@ export async function deleteOrder(id) {
 }
 
 /* Helpers */
+// The owner gets in with the password, or with the private link key (OWNER_LINK_KEY) that opens the dashboard directly.
 export function checkPassword(given) {
-  const expected = process.env.OWNER_PASSWORD;
-  if (!expected || typeof given !== 'string' || !given) return false;
+  if (typeof given !== 'string' || !given) return false;
   const a = createHash('sha256').update(given).digest();
-  const b = createHash('sha256').update(expected).digest();
-  return timingSafeEqual(a, b);
+  return [process.env.OWNER_PASSWORD, process.env.OWNER_LINK_KEY].filter(Boolean)
+    .some(expected => timingSafeEqual(a, createHash('sha256').update(expected).digest()));
 }
 
 export function clean(value, max = 200) {

@@ -2,8 +2,8 @@ import { DEFAULT_HOURS, DAYS, DAY_NAMES, TZ, fmtTime, fmtRange, todayYMD, addDay
 import { sheetsHTML, goodsHTML } from './render.js';
 
 // Preview mode: the owner dashboard shows the site with ?preview=1, reading the draft instead of the live data.
-export const PREVIEW = new URLSearchParams(location.search).has('preview') && (() => { try { return Boolean(sessionStorage.getItem('gv-owner')); } catch { return false; } })();
-const ownerHeaders = () => { try { return { 'x-owner-password': sessionStorage.getItem('gv-owner') || '' }; } catch { return {}; } };
+export const PREVIEW = new URLSearchParams(location.search).has('preview') && (() => { try { return Boolean(localStorage.getItem('gv-owner') || sessionStorage.getItem('gv-owner')); } catch { return false; } })();
+const ownerHeaders = () => { try { return { 'x-owner-password': localStorage.getItem('gv-owner') || sessionStorage.getItem('gv-owner') || '' }; } catch { return {}; } };
 
 export async function loadHours() {
   try {

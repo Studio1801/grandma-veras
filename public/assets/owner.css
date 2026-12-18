@@ -53,7 +53,8 @@ a { color: inherit; }
 .ow-login-card .ow-input { margin-top: 6px; }
 .ow-login-card .ow-btn { margin-top: 16px; }
 .ow-login-back { justify-self: center; margin-top: 18px; color: var(--soft); font-size: 15px; text-underline-offset: 3px; }
-.ow-login.is-loading .ow-login-card { opacity: .6; pointer-events: none; }
+.ow-login.is-auto .ow-login-card { display: none; }
+.ow-login.is-auto::after { content: 'Opening your dashboard\2026'; color: #d8e0d4; font: italic 400 22px/1 var(--serif); }
 
 /* ---------- Frame ---------- */
 .ow-app { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); min-height: 100vh; }

@@ -10,7 +10,16 @@ const KEY = 'gv-owner';
 const STATUS = { new: 'New', ready: 'Ready', 'picked-up': 'Picked up', cancelled: 'Cancelled' };
 const AREA_NAMES = { menu: 'Menu', words: 'Words', photos: 'Photos', hours: 'Hours and markets' };
 
-let password = (() => { try { return sessionStorage.getItem(KEY) || ''; } catch { return ''; } })();
+// Remembered on this device, so the owner only signs in once.
+const store = {
+  get() { try { return localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || ''; } catch { return ''; } },
+  set(v) { try { localStorage.setItem(KEY, v); sessionStorage.setItem(KEY, v); } catch {} },
+  clear() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); } catch {} }
+};
+// The private link looks like /owner#key=...; the key never goes into the address the server sees.
+const linkKey = (() => { const m = location.hash.match(/key=([^&]+)/); return m ? decodeURIComponent(m[1]) : ''; })();
+if (linkKey) { store.set(linkKey); history.replaceState(null, '', '/owner'); }
+let password = store.get();
 
 const S = {
   view: 'today',
@@ -33,7 +42,7 @@ async function api(url, body) {
     : { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-owner-password': password }, body: JSON.stringify(body) };
   const r = await fetch(url, opts);
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401) { try { sessionStorage.removeItem(KEY); } catch {} location.reload(); throw new Error('signed out'); }
+  if (r.status === 401) { store.clear(); location.reload(); throw new Error('signed out'); }
   if (!r.ok) throw new Error(data.error || 'Something went wrong. Try again.');
   return data;
 }
@@ -244,7 +253,7 @@ function show(name, anchor) {
 document.addEventListener('click', async e => {
   const nav = e.target.closest('[data-view], [data-go]');
   if (nav && !nav.closest('[data-preview]')) { e.preventDefault(); show(nav.dataset.view || nav.dataset.go, nav.dataset.anchor); return; }
-  if (e.target.closest('[data-signout]')) { await flushAll(); try { sessionStorage.removeItem(KEY); } catch {} location.reload(); return; }
+  if (e.target.closest('[data-signout]')) { await flushAll(); store.clear(); location.reload(); return; }
   if (e.target.closest('[data-publish]')) return publish(e.target.closest('[data-publish]'));
   if (e.target.closest('[data-discard]')) return discard();
   if (e.target.closest('[data-preview-open]')) return openPreview('/');
@@ -1169,7 +1178,6 @@ async function loadAll() {
 
 let pollTimer = null;
 async function openDashboard() {
-  $('[data-login-wrap]').classList.add('is-loading');
   await loadAll();
   $('[data-login-wrap]').hidden = true;
   $('[data-dash]').hidden = false;
@@ -1198,7 +1206,7 @@ loginForm.addEventListener('submit', async e => {
     const r = await fetch('/api/owner-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
     if (!r.ok) { err.textContent = 'That password did not work.'; return; }
     password = pw;
-    try { sessionStorage.setItem(KEY, pw); } catch {}
+    store.set(pw);
     await openDashboard();
   } catch {
     err.textContent = 'Could not reach the website. Try again.';
@@ -1209,8 +1217,10 @@ loginForm.addEventListener('submit', async e => {
 });
 
 if (password) {
-  $('[data-login-wrap]').classList.add('is-loading');
+  const wrap = $('[data-login-wrap]');
+  wrap.classList.add('is-auto');
+  const showForm = () => wrap.classList.remove('is-auto');
   fetch('/api/owner-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) })
-    .then(r => (r.ok ? openDashboard() : (sessionStorage.removeItem(KEY), (password = ''), $('[data-login-wrap]').classList.remove('is-loading'))))
-    .catch(() => $('[data-login-wrap]').classList.remove('is-loading'));
+    .then(r => (r.ok ? openDashboard() : (store.clear(), (password = ''), showForm())))
+    .catch(showForm);
 }
