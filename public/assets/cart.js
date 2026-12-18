@@ -276,18 +276,29 @@ function showConfirmation(o) {
   renderDates();
   const body = $('[data-drawer-body]');
   const saved = body.innerHTML;
-  body.innerHTML = `<header class="drawer-head"><h2 id="drawer-title" tabindex="-1">Thank you, ${esc(o.customer.name.split(' ')[0])}.</h2><button type="button" class="drawer-close" data-close-cart aria-label="Close">\u00d7</button></header>
-  <div class="confirm">
-    <p>Your order is in. Show this number when you pick up.</p>
-    <span class="code">${esc(o.id)}</span>
-    <dl>
-      <dt>Pickup</dt><dd>${esc(o.pickup.dateLabel)}, ${esc(o.pickup.window)}</dd>
-      <dt>Where</dt><dd>${esc(o.pickup.place)}<br>${esc(o.pickup.address)}</dd>
-      <dt>Items</dt><dd>${o.items.map(i => `${esc(i.name)}${i.size ? ' (' + esc(i.size) + ')' : ''} \u00d7 ${i.qty}`).join('<br>')}</dd>
-      <dt>Estimated</dt><dd>${money(o.total)}, paid at pickup</dd>
-    </dl>
-    <p>Need to change something? Call us at <a href="tel:+12409946434">240-994-6434</a>.</p>
-    <button type="button" class="btn wide" data-done>Done</button>
+  const first = esc(o.customer.name.split(' ')[0]);
+  const row = (label, value, cls = '') => `<li class="${cls}"><span>${label}</span><span class="leader" aria-hidden="true"></span><span>${value}</span></li>`;
+  body.innerHTML = `<div class="ticket-wrap">
+    <button type="button" class="drawer-close ticket-close" data-close-cart aria-label="Close">\u00d7</button>
+    <h2 id="drawer-title" class="ticket-hello" tabindex="-1">Thank you, ${first}.</h2>
+    <p class="ticket-sub">Your order is in. We'll have it ready for you.</p>
+    <article class="ticket" aria-label="Your pickup ticket">
+      <p class="ticket-kicker">Pickup ticket</p>
+      <p class="ticket-no">${esc(o.id)}</p>
+      <svg class="orn" viewBox="0 0 120 12" aria-hidden="true"><path d="M0 6h50M70 6h50" stroke="currentColor" stroke-width=".8"/><path d="M60 1l8 5-8 5-8-5z" fill="none" stroke="currentColor" stroke-width="1"/><circle cx="60" cy="6" r="2.2" fill="currentColor"/></svg>
+      <ul class="ticket-rows">
+        ${row('When', `${esc(prettyDate(o.pickup.date, { weekday: 'long', month: 'short', day: 'numeric' }))}, ${esc(o.pickup.window)}`)}
+        ${row('Where', esc(o.pickup.place))}
+      </ul>
+      <p class="ticket-addr">${esc(o.pickup.address)}</p>
+      <ul class="ticket-rows ticket-items">
+        ${o.items.map(i => row(`${i.qty} \u00d7 ${esc(i.name)}${i.size ? ` <i>${esc(i.size.toLowerCase())}</i>` : ''}`, money(i.total))).join('')}
+        ${row('To pay at pickup', money(o.total), 'ticket-total')}
+      </ul>
+      <p class="ticket-note">Show this ticket or just give your name, ${first}. Nothing has been charged.</p>
+    </article>
+    <p class="ticket-help">Need to change something? Call us at <a href="tel:+12409946434">240-994-6434</a>.</p>
+    <p class="ticket-links"><button type="button" class="text-btn" data-done>Back to the menu</button></p>
   </div>`;
   body.querySelector('h2').focus();
   body.querySelector('[data-done]').addEventListener('click', () => {
