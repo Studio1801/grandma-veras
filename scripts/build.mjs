@@ -78,7 +78,7 @@ const footer = `<footer class="site-foot">
   </div>
 </footer>`;
 
-const page = ({ path, title, description, body, scripts = ['site.js'], noindex = false, bare = false }) => `<!doctype html>
+const page = ({ path, title, description, body, scripts = ['site.js'], styles = ['site.css'], noindex = false, bare = false }) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -96,11 +96,11 @@ ${noindex ? '<meta name="robots" content="noindex, nofollow">' : `<link rel="can
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preload" href="https://cdn.jsdelivr.net/npm/@fontsource/alegreya@5.3.1/files/alegreya-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="https://cdn.jsdelivr.net/npm/@fontsource/alegreya@5.3.1/files/alegreya-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/site.css?v=${v}">
+${styles.map(f => `<link rel="stylesheet" href="/assets/${f}?v=${v}">`).join('\n')}
 ${scripts.map(s => `<script type="module" src="/assets/${s}?v=${v}"></script>`).join('\n')}
 </head>
 <body>
-${bare ? '' : header(path)}
+${bare ? '' : `<div class="announce" data-announce hidden><p></p></div>\n${header(path)}`}
 <main id="main">
 ${body}
 </main>
@@ -183,7 +183,7 @@ const home = page({
         <li><b>2</b>Pick a spot and a day</li>
         <li><b>3</b>Pay when you pick up</li>
       </ol>
-      <p class="hand-note board-flag" data-copy="menuFlag">${fmtCopy(C.menuFlag)}</p>
+      <p class="hand-note board-flag" data-copy="menuFlag" data-hide-empty${C.menuFlag ? '' : ' hidden'}>${fmtCopy(C.menuFlag)}</p>
     </header>
     <div class="sheets" data-sheets>${sheetsHTML(MENU)}</div>
   </div>
@@ -219,7 +219,7 @@ const home = page({
 const hoursBody = `<section class="page-head">
   <div class="wrap">
     <h1>Hours and markets</h1>
-    <p>Weekdays we are in the kitchen in Rockville. Weekends you will find us at the farmers market.</p>
+    <p data-copy="hoursIntro">${fmtCopy(C.hoursIntro)}</p>
   </div>
 </section>
 <div class="wrap">
@@ -227,7 +227,7 @@ const hoursBody = `<section class="page-head">
   <div class="hours-grid">
     <section aria-labelledby="kitchen-h">
       <h2 class="block-title" id="kitchen-h">The kitchen</h2>
-      <p class="block-sub">416 N Stonestreet Ave, Rockville. We are not a walk-in shop, so this is for picking up orders placed ahead.</p>
+      <p class="block-sub" data-copy="kitchenNote">${fmtCopy(C.kitchenNote)}</p>
       <table class="hours-table" data-hours-table>
         <caption class="sr-only">Kitchen pickup hours</caption>
         <tbody>
@@ -240,7 +240,7 @@ const hoursBody = `<section class="page-head">
     </section>
     <section aria-labelledby="markets-h">
       <h2 class="block-title" id="markets-h">At the market</h2>
-      <p class="block-sub">Come say hello, or pre-order and skip the line.</p>
+      <p class="block-sub" data-copy="marketsNote">${fmtCopy(C.marketsNote)}</p>
       <div data-markets></div>
     </section>
   </div>
@@ -253,63 +253,58 @@ const hours = page({
 });
 
 /* Owner */
-const ownerBody = `<div class="dash-app" data-owner>
-  <div class="dash-login" data-login-wrap>
-    <form class="dash-login-card" data-login>
-      <img class="dash-login-logo" src="/logo.png" width="290" height="238" alt="">
+const ownerBody = `<div class="ow" data-owner>
+  <div class="ow-login" data-login-wrap>
+    <form class="ow-login-card" data-login>
+      <img class="ow-login-logo" src="/logo.png" width="290" height="238" alt="">
       <h1>Grandma Vera's</h1>
-      <p class="dash-login-sub">Sign in to manage orders, the menu and the website.</p>
-      <div class="field">
-        <label for="pw">Password</label>
-        <input id="pw" type="password" autocomplete="current-password" required>
-        <p class="err" data-login-err></p>
-      </div>
-      <button class="btn wide" type="submit">Sign in</button>
-      <a class="dash-login-back" href="/">Back to the website</a>
+      <p class="ow-login-sub">Sign in to run orders, the menu and the website.</p>
+      <label class="ow-label" for="pw">Password</label>
+      <input class="ow-input" id="pw" type="password" autocomplete="current-password" required>
+      <p class="ow-err" data-login-err></p>
+      <button class="ow-btn primary wide" type="submit">Sign in</button>
+      <a class="ow-login-back" href="/">Back to the website</a>
     </form>
   </div>
-  <div class="dash" data-dash hidden>
-    <aside class="dash-side">
-      <a class="dash-brand" href="/" target="_blank" rel="noopener"><img src="/logo.png" width="290" height="238" alt=""><span>Grandma Vera's<small>Owner</small></span></a>
-      <nav class="dash-nav" aria-label="Dashboard">
-        <button type="button" data-view="today">Today</button>
-        <button type="button" data-view="orders">Orders <span class="dash-badge" data-new-count hidden></span></button>
-        <button type="button" data-view="menu">Menu</button>
-        <button type="button" data-view="hours">Hours and markets</button>
-        <button type="button" data-view="words">Words</button>
-        <button type="button" data-view="photos">Photos</button>
+  <div class="ow-app" data-dash hidden>
+    <aside class="ow-side">
+      <a class="ow-brand" href="/" target="_blank" rel="noopener" aria-label="Open the website in a new tab"><img src="/logo.png" width="290" height="238" alt=""><span>Grandma Vera's<small>Owner</small></span></a>
+      <nav class="ow-nav" aria-label="Dashboard">
+        <p class="ow-nav-label">The shop</p>
+        <button type="button" data-view="today"><span>Today</span></button>
+        <button type="button" data-view="orders"><span>Orders</span><span class="ow-count" data-new-count hidden></span></button>
+        <button type="button" data-view="menu"><span>Menu</span><i class="ow-dot" data-dot="menu" title="Changes not live yet" hidden></i></button>
+        <p class="ow-nav-label">The website</p>
+        <button type="button" data-view="words"><span>Words</span><i class="ow-dot" data-dot="words" title="Changes not live yet" hidden></i></button>
+        <button type="button" data-view="photos"><span>Photos</span><i class="ow-dot" data-dot="photos" title="Changes not live yet" hidden></i></button>
+        <button type="button" data-view="hours"><span>Hours and markets</span><i class="ow-dot" data-dot="hours" title="Changes not live yet" hidden></i></button>
       </nav>
-      <div class="dash-side-foot">
-        <a href="/" target="_blank" rel="noopener">View website <span aria-hidden="true">\u2197</span></a>
+      <div class="ow-side-foot">
+        <p class="ow-site-state" data-site-state></p>
+        <a href="/" target="_blank" rel="noopener">View live website <span aria-hidden="true">\u2197</span></a>
         <button type="button" data-signout>Sign out</button>
       </div>
     </aside>
-    <div class="dash-main" id="dash-main" tabindex="-1">
-      <section class="dash-view" data-v="today"></section>
-      <section class="dash-view" data-v="orders" hidden></section>
-      <section class="dash-view" data-v="menu" hidden></section>
-      <section class="dash-view" data-v="hours" hidden>
-        <header class="dash-head"><div><h1>Hours and markets</h1><p>Kitchen pickup hours, a short note for customers, and your weekend markets.</p></div></header>
-        <form data-editor novalidate></form>
-      </section>
-      <section class="dash-view" data-v="words" hidden>
-        <header class="dash-head"><div><h1>Words</h1><p>The main text on the home page. Changes show as soon as you save.</p></div></header>
-        <form data-words-editor novalidate></form>
-      </section>
-      <section class="dash-view" data-v="photos" hidden>
-        <header class="dash-head"><div><h1>Photos</h1><p>Swap any photo on the home page. Big phone photos are fine, they get shrunk before upload.</p></div></header>
-        <form data-photos-editor novalidate></form>
-      </section>
+    <div class="ow-main" id="dash-main" tabindex="-1">
+      <section class="ow-view" data-v="today"></section>
+      <section class="ow-view" data-v="orders" hidden></section>
+      <section class="ow-view" data-v="menu" hidden></section>
+      <section class="ow-view" data-v="words" hidden></section>
+      <section class="ow-view" data-v="photos" hidden></section>
+      <section class="ow-view" data-v="hours" hidden></section>
     </div>
   </div>
-  <aside class="dash-panel" data-panel hidden aria-modal="true" role="dialog" aria-labelledby="panel-title"></aside>
-  <div class="dash-shade" data-panel-shade hidden></div>
-  <p class="dash-toast" data-toast role="status" aria-live="polite"></p>
+  <div class="ow-dock" data-dock hidden></div>
+  <aside class="ow-panel" data-panel hidden aria-modal="true" role="dialog" aria-labelledby="panel-title"></aside>
+  <div class="ow-shade" data-shade hidden></div>
+  <div class="ow-preview" data-preview hidden role="dialog" aria-modal="true" aria-label="Preview of the website"></div>
+  <div class="ow-modal" data-modal hidden></div>
+  <p class="ow-toast" data-toast role="status" aria-live="polite"></p>
 </div>`;
 
 const owner = page({
   path: '/owner', title: "Owner | Grandma Vera's Bakery", description: 'Owner dashboard.',
-  scripts: ['owner.js'], noindex: true, bare: true, body: ownerBody
+  scripts: ['owner.js'], styles: ['owner.css'], noindex: true, bare: true, body: ownerBody
 });
 
 /* Legal */

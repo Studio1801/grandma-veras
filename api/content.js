@@ -1,10 +1,17 @@
-import { getContent, saveContent, checkPassword, readBody, sleep } from './_store.js';
+import { getContent, getDraftContent, saveDraftContent, setSoldOut, draftStatus, checkPassword, requireOwner, readBody, clean } from './_store.js';
 import { cleanContent } from '../public/assets/core.js';
 
+// GET: the live content for the website.
+// GET ?draft=1 (owner): the draft if there is one, otherwise the live content, plus draft status.
+// POST (owner): { op: 'save', content } saves to the draft. { op: 'soldout', id, hidden } changes the live menu right away.
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'GET') {
     try {
+      if (req.query && req.query.draft && checkPassword(req.headers['x-owner-password'])) {
+        const [draft, live, status] = await Promise.all([getDraftContent(), getContent(), draftStatus()]);
+        return res.status(200).json({ content: draft || live, status });
+      }
       return res.status(200).json(await getContent());
     } catch (err) {
       console.error('content read failed', err);
@@ -12,15 +19,18 @@ export default async function handler(req, res) {
     }
   }
   if (req.method === 'POST') {
-    if (!checkPassword(req.headers['x-owner-password'])) {
-      await sleep(600);
-      return res.status(401).json({ error: 'That password did not work.' });
-    }
-    const data = cleanContent(await readBody(req));
-    if (!data.menu.length) return res.status(400).json({ error: 'The menu needs at least one section with one item.' });
+    if (!(await requireOwner(req, res))) return;
+    const body = await readBody(req);
     try {
-      await saveContent(data);
-      return res.status(200).json(data);
+      if (body.op === 'soldout') {
+        const live = await setSoldOut(clean(body.id, 60), Boolean(body.hidden));
+        if (!live) return res.status(404).json({ error: 'That item is not on the menu.' });
+        return res.status(200).json({ ok: true, status: await draftStatus() });
+      }
+      const data = cleanContent(body.content || body);
+      if (!data.menu.some(g => g.items.length)) return res.status(400).json({ error: 'The menu needs at least one item.' });
+      await saveDraftContent(data);
+      return res.status(200).json({ content: data, status: await draftStatus() });
     } catch (err) {
       console.error('content save failed', err);
       return res.status(500).json({ error: 'Could not save right now. Try again in a minute.' });

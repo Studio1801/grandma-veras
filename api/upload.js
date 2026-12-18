@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { savePhoto, checkPassword, readBody, sleep } from './_store.js';
+import { savePhoto, requireOwner, readBody } from './_store.js';
 
 const TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
@@ -10,10 +10,7 @@ export default async function handler(req, res) {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
   }
-  if (!checkPassword(req.headers['x-owner-password'])) {
-    await sleep(600);
-    return res.status(401).json({ error: 'That password did not work.' });
-  }
+  if (!(await requireOwner(req, res))) return;
   const body = await readBody(req);
   const ext = TYPES[body.type];
   if (!ext || typeof body.data !== 'string') return res.status(400).json({ error: 'Please choose a JPG, PNG or WebP photo.' });

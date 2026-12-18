@@ -9,7 +9,8 @@ const sheet = (g, n) => `<article class="sheet" aria-labelledby="m-${n}">
   ${ORNAMENT}
   ${g.blurb ? `<p class="sheet-note">${esc(g.blurb)}</p>` : ''}
   <ul class="dishes">
-    ${g.items.filter(i => !i.hidden).map(i => `<li class="dish${i.sizes.length > 2 ? ' many' : ''}">
+    ${g.items.filter(i => !i.hidden).map(i => `<li class="dish${i.sizes.length > 2 ? ' many' : ''}${i.photo ? ' has-photo' : ''}">
+      ${i.photo ? `<img class="dish-photo" src="${esc(i.photo.src)}" alt="${esc(i.photo.alt || i.name)}" width="64" height="64" loading="lazy" decoding="async">` : ''}
       <p class="dish-line"><span class="dish-name">${esc(i.name)}${i.sub ? ` <i>${esc(i.sub)}</i>` : ''}</span><span class="leader" aria-hidden="true"></span><span class="dish-price">${esc(priceText(i))}</span></p>
       ${i.desc ? `<p class="dish-desc">${esc(i.desc)}</p>` : ''}
       ${i.flavors ? `<p class="dish-flavors">${i.flavors.map(f => esc(f.name)).join(' <span aria-hidden="true">\u00b7</span> ')}</p>` : ''}

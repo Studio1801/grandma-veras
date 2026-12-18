@@ -56,13 +56,23 @@ const one = price => [{ id: 'each', label: 'Each', price }];
 const smLg = (sm, lg) => [{ id: 'small', label: 'Small', price: sm }, { id: 'large', label: 'Large', price: lg }];
 const juice = (s, m, l, j) => [{ id: 'small', label: 'Small', price: s }, { id: 'medium', label: 'Medium', price: m }, { id: 'large', label: 'Large', price: l }, { id: 'jumbo', label: 'Jumbo', price: j }];
 
+// Real photos from the bakery, shown next to these items on the menu.
+const ITEM_PHOTO = {
+  empanadas: { src: '/photos/goods-empanadas.jpg', alt: 'Empanadas stacked in the warmer with handwritten flavor labels' },
+  scones: { src: '/photos/goods-scones.jpg', alt: 'Mixed berry and lemon ginger scones' },
+  churros: { src: '/photos/goods-churros.jpg', alt: 'Fresh churros on paper' },
+  'chocolate-chip-cookie': { src: '/photos/goods-cookies.jpg', alt: 'Chocolate chip cookies in a tray' },
+  'coffee-cake': { src: '/photos/goods-coffee-cake.jpg', alt: 'A square of blueberry coffee cake with crumb topping' },
+  'turkish-sunrise': { src: '/photos/goods-juice.jpg', alt: 'A cup of fresh pressed orange and carrot juice' }
+};
+
 export const MENU = [
   {
     group: 'Savory',
     blurb: 'Baked in our Rockville kitchen.',
     items: [
       {
-        id: 'empanadas', name: 'Empanadas', one: 'Empanada', sizes: smLg(3, 8),
+        id: 'empanadas', name: 'Empanadas', one: 'Empanada', sizes: smLg(3, 8), photo: ITEM_PHOTO.empanadas,
         flavors: [
           { id: 'beef', name: 'Ground beef and potato' },
           { id: 'chicken', name: 'Shredded chicken and sun-dried tomato' },
@@ -91,7 +101,7 @@ export const MENU = [
     blurb: '',
     items: [
       {
-        id: 'scones', name: 'Scones', one: 'Scone', sizes: one(3),
+        id: 'scones', name: 'Scones', one: 'Scone', sizes: one(3), photo: ITEM_PHOTO.scones,
         flavors: [
           { id: 'blueberry', name: 'Blueberry' },
           { id: 'mixed-berry', name: 'Mixed berry' },
@@ -102,10 +112,10 @@ export const MENU = [
           { id: 'dark-chocolate-espresso', name: 'Dark chocolate espresso' }
         ]
       },
-      { id: 'churros', name: 'Churros', desc: '', sizes: one(3) },
+      { id: 'churros', name: 'Churros', desc: '', sizes: one(3), photo: ITEM_PHOTO.churros },
       { id: 'apple-turnover', name: 'Apple turnover', desc: '', sizes: one(4) },
-      { id: 'chocolate-chip-cookie', name: 'Chocolate chip cookie', desc: '', sizes: one(3) },
-      { id: 'coffee-cake', name: 'Blueberry coffee cake', desc: '', sizes: one(3) }
+      { id: 'chocolate-chip-cookie', name: 'Chocolate chip cookie', desc: '', sizes: one(3), photo: ITEM_PHOTO['chocolate-chip-cookie'] },
+      { id: 'coffee-cake', name: 'Blueberry coffee cake', desc: '', sizes: one(3), photo: ITEM_PHOTO['coffee-cake'] }
     ]
   },
   {
@@ -116,7 +126,7 @@ export const MENU = [
       { id: 'green-machine', name: 'Green Machine', desc: 'Apple, kale, lemon and ginger.', sizes: juice(5, 8, 10, 15) },
       { id: 'pure-orange', name: 'Pure Orange', desc: 'Just oranges.', sizes: juice(6, 9, 11, 16) },
       { id: 'boosted', name: 'Boosted', desc: 'Orange, carrot, beet and lemon.', sizes: juice(6, 9, 11, 16) },
-      { id: 'turkish-sunrise', name: 'Turkish Sunrise', desc: 'Orange and carrot. Add lemon and ginger at no charge.', sizes: juice(6, 9, 11, 16) }
+      { id: 'turkish-sunrise', name: 'Turkish Sunrise', desc: 'Orange and carrot. Add lemon and ginger at no charge.', sizes: juice(6, 9, 11, 16), photo: ITEM_PHOTO['turkish-sunrise'] }
     ]
   }
 ];
@@ -231,21 +241,25 @@ export function isValidHours(data) {
 
 /* Words and photos Nathaniel can change from the owner page */
 export const COPY_FIELDS = [
-  { key: 'heroSince', label: 'Small line above the headline', type: 'line' },
-  { key: 'heroTitle', label: 'Big headline', type: 'text', hint: 'A new line starts a new line. Put *stars* around a word to make it italic.' },
-  { key: 'heroSub', label: 'Line under the headline', type: 'text' },
-  { key: 'storyTitle', label: 'Story heading', type: 'line' },
-  { key: 'storyDate', label: 'Under the story heading', type: 'line' },
-  { key: 'storyBody', label: 'The story', type: 'long', hint: 'Leave an empty line between paragraphs.' },
-  { key: 'signName', label: 'Signed by', type: 'line' },
-  { key: 'signRole', label: 'Under the name', type: 'line' },
-  { key: 'menuKicker', label: 'Small line above the menu heading', type: 'line' },
-  { key: 'menuTitle', label: 'Menu heading', type: 'line' },
-  { key: 'menuIntro', label: 'Line under the menu heading', type: 'text' },
-  { key: 'menuFlag', label: 'Red note under the menu steps', type: 'line', hint: 'Leave empty to hide it.' },
-  { key: 'marketsTitle', label: 'Markets heading', type: 'line' },
-  { key: 'igLine', label: 'Instagram line', type: 'line' },
-  { key: 'footerNote', label: 'Note on the Find us card', type: 'text' }
+  { key: 'announcement', group: 'Announcement', label: 'Announcement bar', type: 'text', hint: 'A thin bar across the very top of the website. Good for holiday hours or a new item. Leave it empty to hide it.' },
+  { key: 'heroSince', group: 'Top of the home page', label: 'Small line above the headline', type: 'line' },
+  { key: 'heroTitle', group: 'Top of the home page', label: 'Big headline', type: 'text', hint: 'A new line starts a new line. Put *stars* around a word to make it italic.' },
+  { key: 'heroSub', group: 'Top of the home page', label: 'Line under the headline', type: 'text' },
+  { key: 'storyTitle', group: 'Our story', label: 'Story heading', type: 'line' },
+  { key: 'storyDate', group: 'Our story', label: 'Under the story heading', type: 'line' },
+  { key: 'storyBody', group: 'Our story', label: 'The story', type: 'long', hint: 'Leave an empty line between paragraphs.' },
+  { key: 'signName', group: 'Our story', label: 'Signed by', type: 'line' },
+  { key: 'signRole', group: 'Our story', label: 'Under the name', type: 'line' },
+  { key: 'menuKicker', group: 'The menu', label: 'Small line above the menu heading', type: 'line' },
+  { key: 'menuTitle', group: 'The menu', label: 'Menu heading', type: 'line' },
+  { key: 'menuIntro', group: 'The menu', label: 'Line under the menu heading', type: 'text' },
+  { key: 'menuFlag', group: 'The menu', label: 'Handwritten note under the menu steps', type: 'line', hint: 'Shows in red, like a marker note. Leave it empty to hide it.' },
+  { key: 'marketsTitle', group: 'Markets and Instagram', label: 'Markets heading', type: 'line' },
+  { key: 'igLine', group: 'Markets and Instagram', label: 'Instagram line', type: 'line' },
+  { key: 'hoursIntro', group: 'Hours page', label: 'Line under the page heading', type: 'text' },
+  { key: 'kitchenNote', group: 'Hours page', label: 'About the kitchen', type: 'text' },
+  { key: 'marketsNote', group: 'Hours page', label: 'About the markets', type: 'line' },
+  { key: 'footerNote', group: 'Bottom of every page', label: 'Note on the Find us card', type: 'text' }
 ];
 
 export const DEFAULT_COPY = {
@@ -260,10 +274,14 @@ export const DEFAULT_COPY = {
   menuKicker: 'The menu',
   menuTitle: 'Order ahead, pick up fresh.',
   menuIntro: "Choose what you'd like right here and collect it at our Rockville kitchen or at the market. Nothing is charged online.",
-  menuFlag: 'which items can be pre-ordered: to confirm',
+  menuFlag: '',
   marketsTitle: "Weekends, we're at the market.",
   igLine: 'See what came out of the oven this week.',
-  footerNote: "A kitchen, not a shop. Order ahead and we'll have it ready."
+  footerNote: "A kitchen, not a shop. Order ahead and we'll have it ready.",
+  announcement: '',
+  hoursIntro: 'Weekdays we are in the kitchen in Rockville. Weekends you will find us at the farmers market.',
+  kitchenNote: '416 N Stonestreet Ave, Rockville. We are not a walk-in shop, so this is for picking up orders placed ahead.',
+  marketsNote: 'Come say hello, or pre-order and skip the line.'
 };
 
 export const PHOTO_SLOTS = [
@@ -286,7 +304,24 @@ export const DEFAULT_PHOTOS = {
   ]
 };
 
-export const DEFAULT_CONTENT = { menu: MENU, copy: DEFAULT_COPY, photos: DEFAULT_PHOTOS, updatedAt: null };
+export const DEFAULT_CONTENT = { schema: 2, menu: MENU, copy: DEFAULT_COPY, photos: DEFAULT_PHOTOS, updatedAt: null };
+export const MAX_GOODS = 12;
+
+// Brings content saved by an older version of the site up to date.
+export function upgradeContent(c) {
+  if (!c || typeof c !== 'object') return DEFAULT_CONTENT;
+  const out = JSON.parse(JSON.stringify(c));
+  if (!out.copy) out.copy = {};
+  for (const f of COPY_FIELDS) if (out.copy[f.key] === undefined) out.copy[f.key] = DEFAULT_COPY[f.key];
+  if (!out.photos) out.photos = JSON.parse(JSON.stringify(DEFAULT_PHOTOS));
+  if (!Array.isArray(out.photos.goods)) out.photos.goods = JSON.parse(JSON.stringify(DEFAULT_PHOTOS.goods));
+  if (!out.schema || out.schema < 2) {
+    if (out.copy.menuFlag === 'which items can be pre-ordered: to confirm') out.copy.menuFlag = '';
+    for (const g of out.menu || []) for (const it of g.items || []) if (!it.photo && ITEM_PHOTO[it.id]) it.photo = { ...ITEM_PHOTO[it.id] };
+    out.schema = 2;
+  }
+  return out;
+}
 
 export const slug = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
@@ -304,7 +339,7 @@ const okSrc = v => typeof v === 'string' && (/^\/photos\/[a-z0-9-]+\.(jpg|jpeg|p
 
 // Cleans whatever the owner page sends, so the public site never breaks.
 export function cleanContent(input) {
-  const out = { menu: [], copy: {}, photos: {}, updatedAt: new Date().toISOString() };
+  const out = { schema: 2, menu: [], copy: {}, photos: {}, updatedAt: new Date().toISOString() };
   const groups = Array.isArray(input && input.menu) ? input.menu.slice(0, 12) : [];
   const usedItems = new Set();
   for (const g of groups) {
@@ -343,6 +378,7 @@ export function cleanContent(input) {
       }
       if (flavors.length) item.flavors = flavors;
       if (it.hidden) item.hidden = true;
+      if (it.photo && okSrc(it.photo.src)) item.photo = { src: it.photo.src, alt: str(it.photo.alt, 200) || name };
       group.items.push(item);
     }
     out.menu.push(group);
@@ -352,6 +388,7 @@ export function cleanContent(input) {
   const photos = (input && input.photos) || {};
   const photo = (p, d) => ({ src: okSrc(p && p.src) ? p.src : d.src, alt: str(p && p.alt, 200) || d.alt, caption: str(p && p.caption, 120) });
   for (const slot of PHOTO_SLOTS) out.photos[slot.key] = photo(photos[slot.key], DEFAULT_PHOTOS[slot.key]);
-  out.photos.goods = DEFAULT_PHOTOS.goods.map((d, i) => photo((photos.goods || [])[i], d));
+  const goods = Array.isArray(photos.goods) ? photos.goods : DEFAULT_PHOTOS.goods;
+  out.photos.goods = goods.filter(p => p && okSrc(p.src)).slice(0, MAX_GOODS).map(p => ({ src: p.src, alt: str(p.alt, 200) || str(p.caption, 120) || 'A photo from the bakery', caption: str(p.caption, 120) }));
   return out;
 }

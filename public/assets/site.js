@@ -1,14 +1,35 @@
 import { DEFAULT_HOURS, DAYS, DAY_NAMES, TZ, fmtTime, fmtRange, todayYMD, addDays, dayKey, prettyDate , DEFAULT_CONTENT, fmtCopy, fmtParas } from './core.js';
 import { sheetsHTML, goodsHTML } from './render.js';
 
+// Preview mode: the owner dashboard shows the site with ?preview=1, reading the draft instead of the live data.
+export const PREVIEW = new URLSearchParams(location.search).has('preview') && (() => { try { return Boolean(sessionStorage.getItem('gv-owner')); } catch { return false; } })();
+const ownerHeaders = () => { try { return { 'x-owner-password': sessionStorage.getItem('gv-owner') || '' }; } catch { return {}; } };
+
 export async function loadHours() {
   try {
+    if (PREVIEW) {
+      const r = await fetch('/api/hours?draft=1', { cache: 'no-store', headers: ownerHeaders() });
+      if (r.ok) return (await r.json()).hours;
+    }
     const r = await fetch('/api/hours', { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     return await r.json();
   } catch {
     return DEFAULT_HOURS;
   }
+}
+
+if (PREVIEW) {
+  window.__gvPreview = true;
+  document.documentElement.classList.add('is-preview');
+  // Keep links inside the preview.
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href^="/"]');
+    if (!a || a.getAttribute('href').startsWith('/owner')) return;
+    const url = new URL(a.href);
+    url.searchParams.set('preview', '1');
+    a.href = url.pathname + url.search + url.hash;
+  }, true);
 }
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -132,8 +153,9 @@ if (document.querySelector('[data-today-text], [data-hours-table], [data-markets
 let contentPromise = null;
 export function loadContent() {
   if (!contentPromise) {
-    contentPromise = fetch('/api/content', { cache: 'no-store' })
-      .then(r => (r.ok ? r.json() : DEFAULT_CONTENT))
+    contentPromise = (PREVIEW
+      ? fetch('/api/content?draft=1', { cache: 'no-store', headers: ownerHeaders() }).then(r => (r.ok ? r.json().then(d => d.content) : fetch('/api/content').then(x => x.json())))
+      : fetch('/api/content', { cache: 'no-store' }).then(r => (r.ok ? r.json() : DEFAULT_CONTENT)))
       .catch(() => DEFAULT_CONTENT);
   }
   return contentPromise;
@@ -143,7 +165,14 @@ export function applyContent(c) {
   document.querySelectorAll('[data-copy]').forEach(el => {
     const v = (c.copy && c.copy[el.dataset.copy]) ?? '';
     el.innerHTML = el.dataset.format === 'paras' ? fmtParas(v) : fmtCopy(v);
+    if (el.dataset.hideEmpty !== undefined) el.hidden = !String(v).trim();
   });
+  const bar = document.querySelector('[data-announce]');
+  if (bar) {
+    const v = (c.copy && c.copy.announcement) || '';
+    bar.querySelector('p').innerHTML = fmtCopy(v);
+    bar.hidden = !v.trim();
+  }
   document.querySelectorAll('[data-photo]').forEach(fig => {
     const p = c.photos && c.photos[fig.dataset.photo];
     if (!p) return;
@@ -160,4 +189,4 @@ export function applyContent(c) {
   document.dispatchEvent(new CustomEvent('gv:content', { detail: c }));
 }
 
-if (document.querySelector('[data-copy], [data-sheets], [data-goods]')) loadContent().then(applyContent);
+if (document.querySelector('[data-copy], [data-sheets], [data-goods], [data-announce]')) loadContent().then(applyContent);

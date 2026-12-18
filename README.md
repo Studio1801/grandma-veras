@@ -1,10 +1,27 @@
 # Grandma Vera's Bakery
 
-Website for Grandma Vera's Bakery in Rockville, MD. Pickup ordering from the menu, and an owner page (`/owner`) for hours, markets, menu, words and photos.
+Website for Grandma Vera's Bakery in Rockville, MD. Pickup ordering from the menu, and an owner dashboard at `/owner`.
 
 - `scripts/build.mjs` builds the pages into `public/` (Vercel runs it on every deploy).
-- `public/assets/core.js` holds the default menu, words, photos and hours.
-- `api/` stores hours, content, photos and orders in a private Vercel Blob store.
-- `scripts/preview.mjs` makes a single-file preview with everything stubbed in the browser.
+- `public/assets/core.js` holds the default menu, words, photos and hours, and the cleaning rules for saved content.
+- `public/assets/owner.js` and `owner.css` are the owner dashboard.
+- `api/_store.js` stores hours, content, photos and orders in a private Vercel Blob store.
+- `api/_data.js` is the one door for menu and orders (`getMenu()`, `createOrder()`), so the source can switch later.
+- `scripts/dev.mjs` runs everything locally with in-memory storage: `OWNER_PASSWORD=test node scripts/dev.mjs`.
 
-Environment variables on Vercel: `OWNER_PASSWORD`, `BLOB_READ_WRITE_TOKEN`.
+## Draft, preview and publish
+
+Owner edits to the menu, words, photos and hours save on their own to `draft/content/` and `draft/hours/`.
+The live site reads `content/` and `hours/`. Preview shows the site with `?preview=1`, which reads the draft.
+Publish copies the draft live. Discard deletes the draft.
+Exceptions that go live right away: sold out switches, and order status changes.
+
+## Square (placeholder, not built)
+
+See `api/_square.js`. Nothing connects to Square today. If it happens:
+- Menu and prices from Square's Catalog API, orders into Square's Orders API, possibly card payment.
+- Use Nathaniel's own authorization (OAuth or an access token he creates). Never store his Square password.
+- Test in Square's sandbox first. Square card payments carry normal card fees.
+- Not yet confirmed: how new online orders alert him inside Square, and whether photos and sold out switches sync cleanly.
+
+Environment variables on Vercel: `OWNER_PASSWORD`, `BLOB_READ_WRITE_TOKEN`. Optional later: `MENU_SOURCE=square`.

@@ -1,11 +1,16 @@
-import { getHours, saveHours, checkPassword, clean, readBody, sleep } from './_store.js';
+import { getHours, getDraftHours, saveDraftHours, draftStatus, checkPassword, requireOwner, clean, readBody } from './_store.js';
 import { DAYS, isValidHours } from '../public/assets/core.js';
 
+// GET: live hours. GET ?draft=1 (owner): draft or live, plus draft status. POST (owner): save to the draft.
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
 
   if (req.method === 'GET') {
     try {
+      if (req.query && req.query.draft && checkPassword(req.headers['x-owner-password'])) {
+        const [draft, live, status] = await Promise.all([getDraftHours(), getHours(), draftStatus()]);
+        return res.status(200).json({ hours: draft || live, status });
+      }
       return res.status(200).json(await getHours());
     } catch (err) {
       console.error('hours read failed', err);
@@ -14,10 +19,7 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'POST') {
-    if (!checkPassword(req.headers['x-owner-password'])) {
-      await sleep(600);
-      return res.status(401).json({ error: 'That password did not work.' });
-    }
+    if (!(await requireOwner(req, res))) return;
     const body = await readBody(req);
     const data = {
       kitchen: {
@@ -35,7 +37,7 @@ export default async function handler(req, res) {
     }
     const seen = new Set();
     for (const m of Array.isArray(body.markets) ? body.markets.slice(0, 8) : []) {
-      let id = clean(m.id, 40).toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'market';
+      let id = clean(m.id || m.name, 40).toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'market';
       while (seen.has(id) || id === 'kitchen') id = `${id}-2`;
       seen.add(id);
       data.markets.push({
@@ -50,10 +52,10 @@ export default async function handler(req, res) {
         confirmed: Boolean(m.confirmed)
       });
     }
-    if (!isValidHours(data)) return res.status(400).json({ error: 'Something in the form is missing. Check each market has a name, day and times.' });
+    if (!isValidHours(data)) return res.status(400).json({ error: 'Something is missing. Check each market has a name, day and times.' });
     try {
-      await saveHours(data);
-      return res.status(200).json(data);
+      await saveDraftHours(data);
+      return res.status(200).json({ hours: data, status: await draftStatus() });
     } catch (err) {
       console.error('hours save failed', err);
       return res.status(500).json({ error: 'Could not save right now. Try again in a minute.' });

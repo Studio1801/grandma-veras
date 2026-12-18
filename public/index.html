@@ -16,11 +16,12 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preload" href="https://cdn.jsdelivr.net/npm/@fontsource/alegreya@5.3.1/files/alegreya-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="https://cdn.jsdelivr.net/npm/@fontsource/alegreya@5.3.1/files/alegreya-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/site.css?v=mxsg9wng">
-<script type="module" src="/assets/site.js?v=mxsg9wng"></script>
-<script type="module" src="/assets/cart.js?v=mxsg9wng"></script>
+<link rel="stylesheet" href="/assets/site.css?v=mxsi385a">
+<script type="module" src="/assets/site.js?v=mxsi385a"></script>
+<script type="module" src="/assets/cart.js?v=mxsi385a"></script>
 </head>
 <body>
+<div class="announce" data-announce hidden><p></p></div>
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-head">
   <div class="wrap">
@@ -105,14 +106,15 @@
         <li><b>2</b>Pick a spot and a day</li>
         <li><b>3</b>Pay when you pick up</li>
       </ol>
-      <p class="hand-note board-flag" data-copy="menuFlag">which items can be pre-ordered: to confirm</p>
+      <p class="hand-note board-flag" data-copy="menuFlag" data-hide-empty hidden></p>
     </header>
     <div class="sheets" data-sheets><div class="sheet-col"><article class="sheet" aria-labelledby="m-0">
   <h3 class="sheet-title" id="m-0">Savory</h3>
   <svg class="orn" viewBox="0 0 120 12" aria-hidden="true"><path d="M0 6h50M70 6h50" stroke="currentColor" stroke-width=".8"/><path d="M60 1l8 5-8 5-8-5z" fill="none" stroke="currentColor" stroke-width="1"/><circle cx="60" cy="6" r="2.2" fill="currentColor"/></svg>
   <p class="sheet-note">Baked in our Rockville kitchen.</p>
   <ul class="dishes">
-    <li class="dish">
+    <li class="dish has-photo">
+      <img class="dish-photo" src="/photos/goods-empanadas.jpg" alt="Empanadas stacked in the warmer with handwritten flavor labels" width="64" height="64" loading="lazy" decoding="async">
       <p class="dish-line"><span class="dish-name">Empanadas</span><span class="leader" aria-hidden="true"></span><span class="dish-price">Small $3 · Large $8</span></p>
       
       <p class="dish-flavors">Ground beef and potato <span aria-hidden="true">·</span> Shredded chicken and sun-dried tomato <span aria-hidden="true">·</span> Chorizo and rice <span aria-hidden="true">·</span> Spinach, cheese and potato <span aria-hidden="true">·</span> Sweet corn and cheese <span aria-hidden="true">·</span> Bacon, egg and cheese <span aria-hidden="true">·</span> Shiitake, bella and porcini mushroom</p>
@@ -129,6 +131,7 @@
       </div>
     </li>
     <li class="dish">
+      
       <p class="dish-line"><span class="dish-name">Pão de queijo <i>Brazilian cheese bread</i></span><span class="leader" aria-hidden="true"></span><span class="dish-price">$2</span></p>
       <p class="dish-desc">Crisp outside, soft and chewy inside.</p>
       
@@ -142,7 +145,8 @@
   <svg class="orn" viewBox="0 0 120 12" aria-hidden="true"><path d="M0 6h50M70 6h50" stroke="currentColor" stroke-width=".8"/><path d="M60 1l8 5-8 5-8-5z" fill="none" stroke="currentColor" stroke-width="1"/><circle cx="60" cy="6" r="2.2" fill="currentColor"/></svg>
   
   <ul class="dishes">
-    <li class="dish">
+    <li class="dish has-photo">
+      <img class="dish-photo" src="/photos/goods-scones.jpg" alt="Mixed berry and lemon ginger scones" width="64" height="64" loading="lazy" decoding="async">
       <p class="dish-line"><span class="dish-name">Scones</span><span class="leader" aria-hidden="true"></span><span class="dish-price">$3</span></p>
       
       <p class="dish-flavors">Blueberry <span aria-hidden="true">·</span> Mixed berry <span aria-hidden="true">·</span> Cranberry orange <span aria-hidden="true">·</span> Raspberry walnut <span aria-hidden="true">·</span> Lemon ginger <span aria-hidden="true">·</span> Chocolate chip Oreo <span aria-hidden="true">·</span> Dark chocolate espresso</p>
@@ -158,7 +162,8 @@
         <p class="picker-err" role="alert"></p>
       </div>
     </li>
-    <li class="dish">
+    <li class="dish has-photo">
+      <img class="dish-photo" src="/photos/goods-churros.jpg" alt="Fresh churros on paper" width="64" height="64" loading="lazy" decoding="async">
       <p class="dish-line"><span class="dish-name">Churros</span><span class="leader" aria-hidden="true"></span><span class="dish-price">$3</span></p>
       
       
@@ -167,6 +172,7 @@
       
     </li>
     <li class="dish">
+      
       <p class="dish-line"><span class="dish-name">Apple turnover</span><span class="leader" aria-hidden="true"></span><span class="dish-price">$4</span></p>
       
       
@@ -174,7 +180,8 @@
       <button type="button" class="dish-add" data-add="apple-turnover" aria-label="Add Apple turnover to your pickup order">+</button>
       
     </li>
-    <li class="dish">
+    <li class="dish has-photo">
+      <img class="dish-photo" src="/photos/goods-cookies.jpg" alt="Chocolate chip cookies in a tray" width="64" height="64" loading="lazy" decoding="async">
       <p class="dish-line"><span class="dish-name">Chocolate chip cookie</span><span class="leader" aria-hidden="true"></span><span class="dish-price">$3</span></p>
       
       
@@ -182,7 +189,8 @@
       <button type="button" class="dish-add" data-add="chocolate-chip-cookie" aria-label="Add Chocolate chip cookie to your pickup order">+</button>
       
     </li>
-    <li class="dish">
+    <li class="dish has-photo">
+      <img class="dish-photo" src="/photos/goods-coffee-cake.jpg" alt="A square of blueberry coffee cake with crumb topping" width="64" height="64" loading="lazy" decoding="async">
       <p class="dish-line"><span class="dish-name">Blueberry coffee cake</span><span class="leader" aria-hidden="true"></span><span class="dish-price">$3</span></p>
       
       
@@ -198,6 +206,7 @@
   <p class="sheet-note">Seasonal soups and specials. Ask what is on this week.</p>
   <ul class="dishes">
     <li class="dish">
+      
       <p class="dish-line"><span class="dish-name">Brazilian fish stew <i>Moqueca</i></span><span class="leader" aria-hidden="true"></span><span class="dish-price">Small $14 · Large $24</span></p>
       <p class="dish-desc">The large serves two to three.</p>
       
@@ -214,6 +223,7 @@
       </div>
     </li>
     <li class="dish">
+      
       <p class="dish-line"><span class="dish-name">Red and yellow lentil soup</span><span class="leader" aria-hidden="true"></span><span class="dish-price">Small $12 · Large $20</span></p>
       <p class="dish-desc">Vegan, with dried apricots and spices.</p>
       
@@ -230,6 +240,7 @@
       </div>
     </li>
     <li class="dish">
+      
       <p class="dish-line"><span class="dish-name">Brazilian black beans with stewed beef</span><span class="leader" aria-hidden="true"></span><span class="dish-price">Small $14 · Large $24</span></p>
       
       
@@ -246,6 +257,7 @@
       </div>
     </li>
     <li class="dish">
+      
       <p class="dish-line"><span class="dish-name">Roasted butternut squash soup</span><span class="leader" aria-hidden="true"></span><span class="dish-price">Small $12 · Large $24</span></p>
       <p class="dish-desc">Seasonal.</p>
       
@@ -268,6 +280,7 @@
   <p class="sheet-note">Add kale, ginger, beet or carrot to any juice for $1 each.</p>
   <ul class="dishes">
     <li class="dish many">
+      
       <p class="dish-line"><span class="dish-name">Morning Kick</span><span class="leader" aria-hidden="true"></span><span class="dish-price">Small $5 · Medium $8 · Large $10 · Jumbo $15</span></p>
       <p class="dish-desc">Orange, apple, lemon and ginger.</p>
       
@@ -284,6 +297,7 @@
       </div>
     </li>
     <li class="dish many">
+      
       <p class="dish-line"><span class="dish-name">Green Machine</span><span class="leader" aria-hidden="true"></span><span class="dish-price">Small $5 · Medium $8 · Large $10 · Jumbo $15</span></p>
       <p class="dish-desc">Apple, kale, lemon and ginger.</p>
       
@@ -300,6 +314,7 @@
       </div>
     </li>
     <li class="dish many">
+      
       <p class="dish-line"><span class="dish-name">Pure Orange</span><span class="leader" aria-hidden="true"></span><span class="dish-price">Small $6 · Medium $9 · Large $11 · Jumbo $16</span></p>
       <p class="dish-desc">Just oranges.</p>
       
@@ -316,6 +331,7 @@
       </div>
     </li>
     <li class="dish many">
+      
       <p class="dish-line"><span class="dish-name">Boosted</span><span class="leader" aria-hidden="true"></span><span class="dish-price">Small $6 · Medium $9 · Large $11 · Jumbo $16</span></p>
       <p class="dish-desc">Orange, carrot, beet and lemon.</p>
       
@@ -331,7 +347,8 @@
         <p class="picker-err" role="alert"></p>
       </div>
     </li>
-    <li class="dish many">
+    <li class="dish many has-photo">
+      <img class="dish-photo" src="/photos/goods-juice.jpg" alt="A cup of fresh pressed orange and carrot juice" width="64" height="64" loading="lazy" decoding="async">
       <p class="dish-line"><span class="dish-name">Turkish Sunrise</span><span class="leader" aria-hidden="true"></span><span class="dish-price">Small $6 · Medium $9 · Large $11 · Jumbo $16</span></p>
       <p class="dish-desc">Orange and carrot. Add lemon and ginger at no charge.</p>
       

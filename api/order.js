@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
-import { getHours, getContent, saveOrder, clean, readBody } from './_store.js';
+import { getHours, clean, readBody } from './_store.js';
+import { getMenu, createOrder } from './_data.js';
 import { priceLine, pickupSpots, spotWindow, upcomingDates, prettyDate } from '../public/assets/core.js';
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -20,7 +21,7 @@ export default async function handler(req, res) {
   const errors = {};
   const items = [];
   let menu;
-  try { menu = (await getContent()).menu; } catch (err) {
+  try { menu = await getMenu(); } catch (err) {
     console.error('content read failed', err);
     return res.status(500).json({ error: 'We could not take the order right now. Please call 240-994-6434.' });
   }
@@ -72,7 +73,7 @@ export default async function handler(req, res) {
   };
 
   try {
-    await saveOrder(order);
+    await createOrder(order);
   } catch (err) {
     console.error('order save failed', err);
     return res.status(500).json({ error: 'We could not take the order right now. Please call 240-994-6434.' });

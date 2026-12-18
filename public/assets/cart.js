@@ -224,6 +224,12 @@ form.addEventListener('input', e => {
 });
 
 form.addEventListener('submit', async e => {
+  if (window.__gvPreview) {
+    e.preventDefault();
+    const box = form.querySelector('.err[data-err="form"]');
+    if (box) box.textContent = 'This is a preview, so ordering is switched off here.';
+    return;
+  }
   e.preventDefault();
   ['spot', 'date', 'name', 'phone', 'form'].forEach(k => setErr(k));
   const payload = {
