@@ -251,6 +251,31 @@ function renderChrome() {
   if (dock.dataset.html !== html) { dock.innerHTML = html; dock.dataset.html = html; }
 }
 
+/* ---------- Header band ---------- */
+// The green band behind the page title. It ends a little below the title so the first card overlaps it.
+function sizeBand() {
+  const band = $('[data-band]');
+  const view = V(S.view);
+  if (!band || !view || view.hidden) return;
+  const last = $('.pg-lede', view) || $('.pg-head', view);
+  if (!last) return;
+  const bottom = last.getBoundingClientRect().bottom + window.scrollY;
+  band.style.height = `${Math.round(bottom + (matchMedia('(max-width: 820px)').matches ? 52 : 74))}px`;
+}
+window.addEventListener('resize', sizeBand);
+window.addEventListener('scroll', () => document.body.classList.toggle('scrolled', window.scrollY > 8), { passive: true });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(sizeBand);
+
+function setBandPhoto(name) {
+  const app = $('[data-dash]');
+  if (app.dataset.tab === name) return;
+  app.dataset.tab = name;
+  const ph = $('[data-band-photo]');
+  ph.classList.remove('in');
+  void ph.offsetWidth;
+  ph.classList.add('in');
+}
+
 /* ---------- Navigation ---------- */
 const RENDER = { orders: () => renderOrders(), menu: () => renderMenu(), hours: () => renderHours(), site: () => renderSite() };
 
@@ -263,9 +288,11 @@ function show(name, { instant = false, anchor } = {}) {
     try { sessionStorage.setItem('gv-dash-view', name); } catch {}
     $$('[data-view]').forEach(b => { if (b.dataset.view === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     $$('[data-v]').forEach(s => { s.hidden = s.dataset.v !== name; });
+    setBandPhoto(name);
     RENDER[name]();
     window.scrollTo(0, 0);
     moveInk(!instant);
+    sizeBand();
     if (anchor) { const el = document.getElementById(anchor); if (el) el.scrollIntoView({ block: 'start' }); }
   };
   if (instant || from === to) { run(); return; }
@@ -488,6 +515,7 @@ function ticket(o, { state = false } = {}) {
       ${state ? `<span class="tk-state s-${esc(o.status)}">${STATE[o.status] || 'To pack'}</span>` : `<span class="tk-code">${esc(o.id)}</span>`}
     </header>
     <p class="tk-sub"><a href="tel:${esc(phone.replace(/[^\d+]/g, ''))}">${esc(phone)}</a><span>${esc(where)}</span></p>
+    <span class="tk-tear" aria-hidden="true"></span>
     <ul class="tk-items">${(o.items || []).map(i => `<li><b>${i.qty}</b><span class="n">${esc(i.name)}${i.size ? ` <em>${esc(i.size.toLowerCase())}</em>` : ''}</span><span class="l" aria-hidden="true"></span><span class="p">${money(i.total)}</span></li>`).join('')}</ul>
     ${o.notes ? `<p class="tk-note">${esc(o.notes)}</p>` : ''}
     <footer class="tk-foot">
@@ -511,10 +539,11 @@ function bakeList(list) {
 function dayTab(d) {
   const n = S.orders.filter(o => o.pickup.date === d && o.status !== 'cancelled').length;
   const todo = S.orders.filter(o => o.pickup.date === d && o.status === 'new').length;
-  return `<button type="button" role="tab" data-day="${d}" aria-selected="${S.day === d && !S.query}">
-    <span class="t1">${esc(relDay(d))}${todo ? `<i class="todo" title="${todo} to pack"></i>` : ''}</span>
-    <span class="t2">${esc(prettyDate(d, { weekday: 'short', month: 'short', day: 'numeric' }))}</span>
-    <span class="t3">${n ? plural(n, 'order') : 'No orders'}</span>
+  const rel = relDay(d);
+  return `<button type="button" role="tab" data-day="${d}" aria-selected="${S.day === d && !S.query}" aria-label="${esc(longDate(d))}, ${n ? plural(n, 'order') : 'no orders'}">
+    <span class="d-rel">${esc(rel === 'Today' || rel === 'Tomorrow' ? rel : prettyDate(d, { weekday: 'short' }))}${todo ? '<i class="todo"></i>' : ''}</span>
+    <span class="d-num">${esc(prettyDate(d, { day: 'numeric' }))}<small>${esc(prettyDate(d, { month: 'short' }))}</small></span>
+    <span class="d-n">${n ? plural(n, 'order') : 'None yet'}</span>
   </button>`;
 }
 
@@ -529,7 +558,7 @@ function dayView(d) {
   const rel = relDay(d);
   return `<div class="or-day">
     <div class="or-col">
-      <div class="or-dayline"><h2>${esc(longDate(d))}</h2><p>${facts.map(esc).join('<i>\u00b7</i>')}</p></div>
+      <div class="or-dayline"><h2>${esc(prettyDate(d, { weekday: 'long' }))} <em>${esc(prettyDate(d, { month: 'long', day: 'numeric' }))}</em></h2><p>${facts.map(esc).join('<i>\u00b7</i>')}</p></div>
       ${day.length ? GROUPS.map(([s, label]) => {
         const g = day.filter(o => o.status === s);
         if (!g.length) return '';
@@ -581,8 +610,17 @@ function renderStrip() {
   const strip = $('[data-strip]');
   if (!strip) return;
   strip.innerHTML = `<span class="strip-ink" data-strip-ink aria-hidden="true"></span>${orderDays().map(dayTab).join('')}
-    <button type="button" role="tab" data-day="past" class="past" aria-selected="${S.day === 'past' && !S.query}"><span class="t1">Earlier</span><span class="t2">Last 30 days</span><span class="t3">&nbsp;</span></button>`;
+    <button type="button" role="tab" data-day="past" class="past" aria-selected="${S.day === 'past' && !S.query}"><span class="d-rel">Earlier</span><span class="d-num past-num">30<small>days</small></span><span class="d-n">History</span></button>`;
   moveStripInk(false);
+}
+
+function ordersSummary() {
+  const today = todayYMD();
+  const up = S.orders.filter(o => o.pickup.date >= today && o.status !== 'cancelled' && o.status !== 'picked-up');
+  const pack = up.filter(o => o.status === 'new').length;
+  const owed = up.reduce((s, o) => s + orderTotal(o), 0);
+  if (!up.length) return 'Nothing waiting right now. New orders show up here the moment they come in.';
+  return `${plural(up.length, 'order')} coming up${pack ? `, ${pack} still to pack` : ', all packed'}. ${money(owed)} to collect at pickup.`;
 }
 
 function renderOrders() {
@@ -595,6 +633,7 @@ function renderOrders() {
       <button type="button" class="btn soft" data-refresh-orders title="${S.checkedAt ? `Last checked ${clock(S.checkedAt)}` : ''}">Refresh</button>
     </div>
   </div>
+  <p class="pg-lede" data-orders-lede>${esc(ordersSummary())}</p>
   <div class="strip" role="tablist" aria-label="Pickup day" data-strip></div>
   <div class="or-body" data-order-body>${orderBody()}</div>`;
   renderStrip();
@@ -608,6 +647,8 @@ function refreshOrderBody(kind = 'tickets') {
     const scroll = strip ? strip.scrollLeft : 0;
     renderStrip();
     if (strip) strip.scrollLeft = scroll;
+    const lede = $('[data-orders-lede]');
+    if (lede) lede.textContent = ordersSummary();
     renderChrome();
   }, kind);
 }
@@ -704,7 +745,7 @@ function renderMenu() {
     <h1 class="pg-title">Menu</h1>
     <div class="pg-actions"><button type="button" class="btn soft" data-add-section>New section</button></div>
   </div>
-  <p class="pg-lede">Tap an item to change it. The switch marks it sold out on the website right away.</p>
+  <p class="pg-lede">Tap any item to change it. Flip the switch when something sells out.</p>
   <div class="pg-cols">
     <nav class="pg-index" aria-label="Menu sections">${c.menu.map((g, gi) => `<a href="#sec-${gi}"${gi === 0 ? ' class="on"' : ''}>${esc(g.group || 'Untitled')}<span>${g.items.length}</span></a>`).join('')}</nav>
     <div class="pg-body">
@@ -846,7 +887,7 @@ function renderHours() {
   const h = S.hours;
   V('hours').innerHTML = `
   <div class="pg-head"><h1 class="pg-title">Hours</h1></div>
-  <p class="pg-lede">When customers can pick up. Changes wait for you to publish.</p>
+  <p class="pg-lede">When and where customers can pick up their orders.</p>
   <div class="set">
     <section class="set-row">
       <div class="set-label"><h2>Kitchen pickup</h2><p>${esc(h.kitchen.address)}. Customers can only choose days that are on.</p></div>
@@ -1123,7 +1164,7 @@ function galleryHTML() {
 function renderSite() {
   V('site').innerHTML = `
   <div class="pg-head"><h1 class="pg-title">Website</h1></div>
-  <p class="pg-lede">Words and photos, in the order the home page reads. Changes save as you type and wait for you to publish.</p>
+  <p class="pg-lede">Every word and photo on the site, in the order the home page reads.</p>
   <div class="pg-cols">
     <nav class="pg-index" aria-label="Parts of the website">${SITE.map((b, i) => `<a href="#ws-${b.id}"${i === 0 ? ' class="on"' : ''}>${esc(b.title)}</a>`).join('')}</nav>
     <div class="pg-body set">

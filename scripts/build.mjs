@@ -267,7 +267,8 @@ const ownerBody = `<div class="ow" data-owner>
     </form>
     <p class="ow-login-wait" aria-live="polite"><img src="/logo.png" width="290" height="238" alt="">Opening your dashboard</p>
   </div>
-  <div class="ow-app" data-dash hidden>
+  <div class="ow-app" data-dash data-tab="orders" hidden>
+    <div class="ow-band" data-band aria-hidden="true"><span class="band-photo" data-band-photo></span></div>
     <header class="ow-top">
       <a class="ow-brand" href="/" target="_blank" rel="noopener" aria-label="Grandma Vera's website, opens in a new tab"><img src="/logo.png" width="290" height="238" alt=""><span>Grandma Vera's</span></a>
       <nav class="ow-tabs" aria-label="Dashboard">
