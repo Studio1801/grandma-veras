@@ -554,3 +554,70 @@ html.cart-open { overflow: hidden; }
 .dish-photo { position: absolute; left: 0; top: 16px; width: 62px; height: 62px; object-fit: cover; border: 3px solid #fff; box-shadow: 0 6px 14px -8px rgba(42, 36, 32, .55); transform: rotate(-2.5deg); background: var(--crust); }
 .dish.has-photo:nth-child(even) .dish-photo { transform: rotate(2deg); }
 .board-flag[hidden] { display: none; }
+
+/* ======================================================================
+   Motion: every press and open should feel soft and deliberate
+   ====================================================================== */
+:root { --ease-out: cubic-bezier(.22, 1, .36, 1); --spring: cubic-bezier(.34, 1.56, .64, 1); }
+
+/* Buttons: lift on hover, a quick squeeze on press */
+.btn { transition: background-color .25s var(--ease-out), box-shadow .3s var(--ease-out), transform .2s var(--ease-out); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 1px 1px rgba(0, 0, 0, .08); -webkit-tap-highlight-color: transparent; }
+.btn:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 10px 22px -12px rgba(34, 57, 45, .7); transform: translateY(-1px); }
+.btn:active { transform: translateY(0) scale(.97); transition-duration: .07s; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 1px 1px rgba(0, 0, 0, .1); }
+.btn[disabled], .btn[disabled]:hover { transform: none; box-shadow: none; }
+
+/* The + on each dish: a little spring, no jumpy scaling on hover */
+.dish-add { transition: transform .45s var(--spring), background-color .25s var(--ease-out), box-shadow .3s var(--ease-out); -webkit-tap-highlight-color: transparent; }
+.dish-add:hover { transform: none; box-shadow: 0 0 0 5px rgba(47, 75, 60, .13); }
+.dish-add:active { transform: scale(.86); transition-duration: .08s; }
+.dish-add[aria-expanded="true"] { transform: rotate(135deg); box-shadow: 0 0 0 5px rgba(142, 47, 41, .12); }
+.dish-add[aria-expanded="true"]:active { transform: rotate(135deg) scale(.86); }
+.dish-add.bump { animation: add-pop .55s var(--spring); }
+@keyframes add-pop { 0% { transform: scale(.8); } 45% { transform: scale(1.22); box-shadow: 0 0 0 9px rgba(47, 75, 60, .14); } 100% { transform: none; box-shadow: 0 0 0 0 rgba(47, 75, 60, 0); } }
+.dish-count { animation: fade-up .45s var(--ease-out) both; }
+
+/* Flavor and size picker unfolds under the dish */
+.picker:not([hidden]) { animation: fold-in .42s var(--ease-out) backwards; transform-origin: top center; }
+@keyframes fold-in { from { opacity: 0; transform: translateY(-6px) scaleY(.96); } to { opacity: 1; transform: none; } }
+.chip span { transition: background-color .22s var(--ease-out), color .22s var(--ease-out), box-shadow .22s var(--ease-out), transform .18s var(--ease-out); }
+.chip:hover span { box-shadow: inset 0 0 0 1px rgba(42, 36, 32, .45); }
+.chip:active span { transform: scale(.94); transition-duration: .07s; }
+.chip input:checked + span { animation: chip-pick .4s var(--spring); }
+@keyframes chip-pick { 0% { transform: scale(.92); } 60% { transform: scale(1.06); } 100% { transform: none; } }
+
+/* Quantity steppers */
+.stepper button { border-radius: 50%; transition: background-color .2s var(--ease-out), transform .16s var(--ease-out); -webkit-tap-highlight-color: transparent; }
+.stepper button:hover { background: rgba(42, 36, 32, .07); }
+.stepper button:active { transform: scale(.82); transition-duration: .06s; }
+
+/* Order bar rises in when the first item is added */
+.order-bar { transition: transform .35s var(--ease-out), box-shadow .35s var(--ease-out), background-color .25s; -webkit-tap-highlight-color: transparent; }
+.order-bar:not([hidden]) { animation: bar-in .6s var(--spring) backwards; }
+@keyframes bar-in { from { opacity: 0; transform: translate(-50%, 30px) scale(.92); } to { opacity: 1; transform: translate(-50%, 0); } }
+.order-bar:hover { transform: translate(-50%, -2px); box-shadow: 0 20px 36px -12px rgba(34, 57, 45, .6); background: var(--cocoa-deep); }
+.order-bar:active { transform: translate(-50%, 0) scale(.97); transition-duration: .08s; }
+.order-bar-go { transition: background-color .25s var(--ease-out); }
+.order-bar:hover .order-bar-go { background: rgba(255, 255, 255, .2); }
+
+/* Checkout drawer glides up, contents settle in after it */
+.drawer { transition: transform .5s var(--ease-out); }
+.drawer-shade { transition: opacity .4s var(--ease-out); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
+.drawer.is-open .drawer-inner > * { animation: fade-up .5s var(--ease-out) backwards; }
+.drawer.is-open .drawer-inner > *:nth-child(2) { animation-delay: .04s; }
+.drawer.is-open .drawer-inner > *:nth-child(3) { animation-delay: .08s; }
+.drawer.is-open .drawer-inner > *:nth-child(n+4) { animation-delay: .12s; }
+.drawer-close { transition: transform .4s var(--ease-out), background-color .2s; }
+.drawer-close:hover { transform: rotate(90deg); background: #ece2cf; }
+.drawer-close:active { transform: rotate(90deg) scale(.88); transition-duration: .08s; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* Menu links: the underline draws in from the left */
+.nav a { border-bottom: 0; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1.5px no-repeat; transition: background-size .4s var(--ease-out), color .2s; }
+.nav a:hover, .nav a[aria-current="page"] { background-size: 100% 1.5px; }
+.text-btn { transition: color .2s, text-underline-offset .25s var(--ease-out); }
+.text-btn:hover { text-underline-offset: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .dish-add, .chip span, .stepper button, .order-bar, .drawer, .drawer-close, .nav a { transition: none !important; }
+  .dish-add.bump, .picker:not([hidden]), .chip input:checked + span, .order-bar:not([hidden]), .drawer.is-open .drawer-inner > *, .dish-count { animation: none !important; }
+}
