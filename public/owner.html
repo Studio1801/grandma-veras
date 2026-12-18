@@ -16,8 +16,8 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preload" href="https://cdn.jsdelivr.net/npm/@fontsource/alegreya@5.3.1/files/alegreya-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="https://cdn.jsdelivr.net/npm/@fontsource/alegreya@5.3.1/files/alegreya-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/owner.css?v=mxsil68m">
-<script type="module" src="/assets/owner.js?v=mxsil68m"></script>
+<link rel="stylesheet" href="/assets/owner.css?v=mxsjkxv0">
+<script type="module" src="/assets/owner.js?v=mxsjkxv0"></script>
 </head>
 <body>
 
@@ -27,44 +27,38 @@
     <form class="ow-login-card" data-login>
       <img class="ow-login-logo" src="/logo.png" width="290" height="238" alt="">
       <h1>Grandma Vera's</h1>
-      <p class="ow-login-sub">Sign in to run orders, the menu and the website.</p>
-      <label class="ow-label" for="pw">Password</label>
-      <input class="ow-input" id="pw" type="password" autocomplete="current-password" required>
+      <p class="ow-login-sub">Owner</p>
+      <label class="lbl" for="pw">Password</label>
+      <input class="fld" id="pw" type="password" autocomplete="current-password" required>
       <p class="ow-err" data-login-err></p>
-      <button class="ow-btn primary wide" type="submit">Sign in</button>
+      <button class="btn primary lg" type="submit">Sign in</button>
       <a class="ow-login-back" href="/">Back to the website</a>
     </form>
+    <p class="ow-login-wait" aria-live="polite"><img src="/logo.png" width="290" height="238" alt="">Opening your dashboard</p>
   </div>
   <div class="ow-app" data-dash hidden>
-    <aside class="ow-side">
-      <a class="ow-brand" href="/" target="_blank" rel="noopener" aria-label="Open the website in a new tab"><img src="/logo.png" width="290" height="238" alt=""><span>Grandma Vera's<small>Owner</small></span></a>
-      <nav class="ow-nav" aria-label="Dashboard">
-        <p class="ow-nav-label">The shop</p>
-        <button type="button" data-view="today"><span>Today</span></button>
-        <button type="button" data-view="orders"><span>Orders</span><span class="ow-count" data-new-count hidden></span></button>
-        <button type="button" data-view="menu"><span>Menu</span><i class="ow-dot" data-dot="menu" title="Changes not live yet" hidden></i></button>
-        <p class="ow-nav-label">The website</p>
-        <button type="button" data-view="words"><span>Words</span><i class="ow-dot" data-dot="words" title="Changes not live yet" hidden></i></button>
-        <button type="button" data-view="photos"><span>Photos</span><i class="ow-dot" data-dot="photos" title="Changes not live yet" hidden></i></button>
-        <button type="button" data-view="hours"><span>Hours and markets</span><i class="ow-dot" data-dot="hours" title="Changes not live yet" hidden></i></button>
+    <header class="ow-top">
+      <a class="ow-brand" href="/" target="_blank" rel="noopener" aria-label="Grandma Vera's website, opens in a new tab"><img src="/logo.png" width="290" height="238" alt=""><span>Grandma Vera's</span></a>
+      <nav class="ow-tabs" aria-label="Dashboard">
+        <span class="ow-tabs-ink" data-ink aria-hidden="true"></span>
+        <button type="button" data-view="orders"><span>Orders</span><b class="ow-count" data-new-count hidden></b></button>
+        <button type="button" data-view="menu"><span>Menu</span><i class="ow-dot" data-dot="menu" hidden></i></button>
+        <button type="button" data-view="hours"><span>Hours</span><i class="ow-dot" data-dot="hours" hidden></i></button>
+        <button type="button" data-view="site"><span>Website</span><i class="ow-dot" data-dot="site" hidden></i></button>
       </nav>
-      <div class="ow-side-foot">
-        <p class="ow-site-state" data-site-state></p>
-        <a href="/" target="_blank" rel="noopener">View live website <span aria-hidden="true">↗</span></a>
-        <button type="button" data-signout>Sign out</button>
+      <div class="ow-top-end">
+        <a class="ow-live" href="/" target="_blank" rel="noopener">View website</a>
       </div>
-    </aside>
+    </header>
     <div class="ow-main" id="dash-main" tabindex="-1">
-      <section class="ow-view" data-v="today"></section>
-      <section class="ow-view" data-v="orders" hidden></section>
+      <section class="ow-view" data-v="orders"></section>
       <section class="ow-view" data-v="menu" hidden></section>
-      <section class="ow-view" data-v="words" hidden></section>
-      <section class="ow-view" data-v="photos" hidden></section>
       <section class="ow-view" data-v="hours" hidden></section>
+      <section class="ow-view" data-v="site" hidden></section>
     </div>
   </div>
-  <div class="ow-dock" data-dock hidden></div>
-  <aside class="ow-panel" data-panel hidden aria-modal="true" role="dialog" aria-labelledby="panel-title"></aside>
+  <div class="ow-dock" data-dock aria-live="polite"></div>
+  <aside class="ow-sheet" data-sheet hidden aria-modal="true" role="dialog" aria-labelledby="sheet-title"></aside>
   <div class="ow-shade" data-shade hidden></div>
   <div class="ow-preview" data-preview hidden role="dialog" aria-modal="true" aria-label="Preview of the website"></div>
   <div class="ow-modal" data-modal hidden></div>
