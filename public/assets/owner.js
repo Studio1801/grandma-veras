@@ -1309,13 +1309,17 @@ async function openDashboard() {
     renderChrome();
     requestAnimationFrame(() => requestAnimationFrame(() => app.classList.add('in')));
   }, reduced ? 0 : 240);
-  clearInterval(pollTimer);
-  pollTimer = setInterval(async () => {
+  // New website orders show up within about 15 seconds, and right away when he comes back to the tab.
+  const poll = async () => {
     if (document.hidden) return;
     const before = JSON.stringify(S.orders.map(o => o.id + o.status));
     await loadOrders(true);
     if (JSON.stringify(S.orders.map(o => o.id + o.status)) !== before) refreshOrderBody('fade'); else renderChrome();
-  }, 45000);
+  };
+  clearInterval(pollTimer);
+  pollTimer = setInterval(poll, 15000);
+  window.addEventListener('focus', poll);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 }
 
 const loginForm = $('[data-login]');
