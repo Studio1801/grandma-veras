@@ -15,7 +15,7 @@ for (const [route, file] of Object.entries(routes)) {
   const html = pub(file);
   titles[route] = html.match(/<title>([\s\S]*?)<\/title>/)[1].replace(/&#39;|&amp;#39;/g, "'");
   let main = html.match(/<main id="main">([\s\S]*?)<\/main>/)[1];
-  if (route === '/owner') main = main.replace('Everything shows on the website as soon as you save.</p>', 'Everything shows on the website as soon as you save.</p>\n  <p class="draft-note">Preview only: the password here is <strong>preview</strong>, and changes are kept in this browser. The live site uses the real password.</p>');
+  if (route === '/owner') main = main.replace('<p class="dash-login-sub">Sign in to manage orders, the menu and the website.</p>', '<p class="dash-login-sub">Sign in to manage orders, the menu and the website.</p>\n      <p class="draft-note">Preview: the password is <strong>preview</strong>. Sample orders are filled in so you can see how it works.</p>');
   sections += `<div data-route="${route}" hidden>${main}</div>\n`;
 }
 
@@ -48,7 +48,24 @@ const store = {
   set(v) { try { localStorage.setItem('gv-preview-hours', JSON.stringify(v)); } catch {} this.mem = v; }
 };
 let previewHours = store.get();
-const previewOrders = [];
+const previewOrders = (() => {
+  try { const s = localStorage.getItem('gv-preview-orders'); if (s) return JSON.parse(s); } catch {}
+  // Sample orders so the dashboard is not empty in the preview.
+  const h = previewHours;
+  const kd = upcomingDates(h, 'kitchen', 1)[0];
+  const sd = upcomingDates(h, h.markets[0] ? h.markets[0].id : 'kitchen', 1)[0];
+  const mk = (id, name, phone, spot, date, lines, notes, status) => {
+    const sp = pickupSpots(h).find(s => s.id === spot);
+    const items = lines.map(([k, z, q]) => priceLine(k, z, q)).filter(Boolean);
+    return { id, createdAt: new Date().toISOString(), status, customer: { name, phone }, pickup: { spot, place: sp.label, address: sp.market ? sp.market.address : h.kitchen.address, date, dateLabel: prettyDate(date), window: spotWindow(h, spot, date) }, items, total: items.reduce((s, i) => s + i.total, 0), notes };
+  };
+  return [
+    mk('GV-SMPL1', 'Ana (sample)', '240-555-0101', 'kitchen', kd, [['empanadas.beef', 'small', 6], ['empanadas.chicken', 'small', 4], ['pao-de-queijo', 'each', 6]], '', 'new'),
+    mk('GV-SMPL2', 'Priya (sample)', '240-555-0102', 'kitchen', kd, [['moqueca', 'large', 1], ['chocolate-chip-cookie', 'each', 3]], 'Running 10 minutes late, sorry!', 'ready'),
+    mk('GV-SMPL3', 'Marcus (sample)', '240-555-0103', h.markets[0] ? h.markets[0].id : 'kitchen', sd, [['scones.blueberry', 'each', 2], ['boosted', 'jumbo', 1]], 'Add ginger to the juice please', 'new')
+  ];
+})();
+const saveOrders = () => { try { localStorage.setItem('gv-preview-orders', JSON.stringify(previewOrders)); } catch {} };
 let previewContent = (() => { try { const s = localStorage.getItem('gv-preview-content'); if (s) return JSON.parse(s); } catch {} return DEFAULT_CONTENT; })();
 const PHOTO_MAP = {};
 document.querySelectorAll('[data-orig]').forEach(el => { PHOTO_MAP[el.dataset.orig] = el.getAttribute('src'); });
@@ -78,6 +95,14 @@ window.fetch = async (url, opts = {}) => {
     if (!isValidHours(data)) return reply(400, { error: 'Something in the form is missing. Check each market has a name, day and times.' });
     previewHours = data; store.set(data);
     return reply(200, data);
+  }
+  if (path === '/api/orders') {
+    if (headers['x-owner-password'] !== PREVIEW_PASSWORD) return reply(401, { error: 'That password did not work.' });
+    if (!opts.method || opts.method === 'GET') return reply(200, { orders: [...previewOrders].sort((a, b) => (a.pickup.date + a.createdAt).localeCompare(b.pickup.date + b.createdAt)) });
+    const o = previewOrders.find(x => x.id === body.id);
+    if (!o) return reply(400, { error: 'Unknown order.' });
+    o.status = body.status; saveOrders();
+    return reply(200, { id: o.id, status: o.status });
   }
   if (path === '/api/content') {
     if (!opts.method || opts.method === 'GET') return reply(200, mapPhotos(previewContent));
@@ -109,6 +134,7 @@ window.fetch = async (url, opts = {}) => {
       items, total: items.reduce((sum, i) => sum + i.total, 0), notes: clean(body.notes, 400)
     };
     previewOrders.push(order);
+    saveOrders();
     return reply(200, order);
   }
   return reply(404, { error: 'Not found' });
@@ -129,6 +155,7 @@ function go(target, push = true) {
     if (h === path && path !== '/') a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   document.title = TITLES[path];
+  document.body.classList.toggle('is-dash', path === '/owner');
   if (push) history.pushState(null, '', '#' + path + (anchor ? '~' + anchor : ''));
   loadHours().then(d => { window.__renderSite && window.__renderSite(d); });
   if (path === '/' && window.__refreshCart) window.__refreshCart();
@@ -152,7 +179,7 @@ const inlinePhotos = h => h.replace(/(src|poster)="\/photos\/([a-z0-9-]+\.(jpg|m
   const fp = join(root, 'public', 'photos', f);
   return existsSync(fp) ? `${attr}="data:${ext === 'mp4' ? 'video/mp4' : 'image/jpeg'};base64,${readFileSync(fp).toString('base64')}" data-orig="/photos/${f}"` : m;
 });
-sections = inlinePhotos(sections).replace(/src="\/illo\/([a-z0-9-]+\.webp)"/g, (m, f) => {
+sections = inlinePhotos(sections).replaceAll('src="/logo.png"', `src="data:image/png;base64,${readFileSync(join(root, 'public', 'logo.png')).toString('base64')}"`).replace(/src="\/illo\/([a-z0-9-]+\.webp)"/g, (m, f) => {
   const fp = join(root, 'public', 'illo', f);
   return existsSync(fp) ? `src="data:image/webp;base64,${readFileSync(fp).toString('base64')}"` : m;
 });

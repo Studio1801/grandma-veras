@@ -253,35 +253,63 @@ const hours = page({
 });
 
 /* Owner */
-const ownerBody = `<div class="wrap owner" data-owner>
-  <h1>Your website</h1>
-  <p class="lede">Change the hours, the menu, the words and the photos. Everything shows on the website as soon as you save.</p>
-  <form class="owner-login" data-login>
-    <div class="field">
-      <label for="pw">Password</label>
-      <input id="pw" type="password" autocomplete="current-password" required>
-      <p class="err" data-login-err></p>
-    </div>
-    <button class="btn" type="submit">Sign in</button>
-  </form>
-  <div data-dash hidden>
-    <div class="tabs" role="tablist" aria-label="What to change">
-      <button type="button" role="tab" data-tab="hours" aria-selected="true">Hours and markets</button>
-      <button type="button" role="tab" data-tab="menu" aria-selected="false">Menu</button>
-      <button type="button" role="tab" data-tab="words" aria-selected="false">Words</button>
-      <button type="button" role="tab" data-tab="photos" aria-selected="false">Photos</button>
-    </div>
-    <section data-panel="hours" role="tabpanel"><form data-editor novalidate></form></section>
-    <section data-panel="menu" role="tabpanel" hidden><form data-menu-editor novalidate></form></section>
-    <section data-panel="words" role="tabpanel" hidden><form data-words-editor novalidate></form></section>
-    <section data-panel="photos" role="tabpanel" hidden><form data-photos-editor novalidate></form></section>
+const ownerBody = `<div class="dash-app" data-owner>
+  <div class="dash-login" data-login-wrap>
+    <form class="dash-login-card" data-login>
+      <img class="dash-login-logo" src="/logo.png" width="290" height="238" alt="">
+      <h1>Grandma Vera's</h1>
+      <p class="dash-login-sub">Sign in to manage orders, the menu and the website.</p>
+      <div class="field">
+        <label for="pw">Password</label>
+        <input id="pw" type="password" autocomplete="current-password" required>
+        <p class="err" data-login-err></p>
+      </div>
+      <button class="btn wide" type="submit">Sign in</button>
+      <a class="dash-login-back" href="/">Back to the website</a>
+    </form>
   </div>
-  <p style="margin-top:40px"><a href="/">Back to the website</a></p>
+  <div class="dash" data-dash hidden>
+    <aside class="dash-side">
+      <a class="dash-brand" href="/" target="_blank" rel="noopener"><img src="/logo.png" width="290" height="238" alt=""><span>Grandma Vera's<small>Owner</small></span></a>
+      <nav class="dash-nav" aria-label="Dashboard">
+        <button type="button" data-view="today">Today</button>
+        <button type="button" data-view="orders">Orders <span class="dash-badge" data-new-count hidden></span></button>
+        <button type="button" data-view="menu">Menu</button>
+        <button type="button" data-view="hours">Hours and markets</button>
+        <button type="button" data-view="words">Words</button>
+        <button type="button" data-view="photos">Photos</button>
+      </nav>
+      <div class="dash-side-foot">
+        <a href="/" target="_blank" rel="noopener">View website <span aria-hidden="true">\u2197</span></a>
+        <button type="button" data-signout>Sign out</button>
+      </div>
+    </aside>
+    <div class="dash-main" id="dash-main" tabindex="-1">
+      <section class="dash-view" data-v="today"></section>
+      <section class="dash-view" data-v="orders" hidden></section>
+      <section class="dash-view" data-v="menu" hidden></section>
+      <section class="dash-view" data-v="hours" hidden>
+        <header class="dash-head"><div><h1>Hours and markets</h1><p>Kitchen pickup hours, a short note for customers, and your weekend markets.</p></div></header>
+        <form data-editor novalidate></form>
+      </section>
+      <section class="dash-view" data-v="words" hidden>
+        <header class="dash-head"><div><h1>Words</h1><p>The main text on the home page. Changes show as soon as you save.</p></div></header>
+        <form data-words-editor novalidate></form>
+      </section>
+      <section class="dash-view" data-v="photos" hidden>
+        <header class="dash-head"><div><h1>Photos</h1><p>Swap any photo on the home page. Big phone photos are fine, they get shrunk before upload.</p></div></header>
+        <form data-photos-editor novalidate></form>
+      </section>
+    </div>
+  </div>
+  <aside class="dash-panel" data-panel hidden aria-modal="true" role="dialog" aria-labelledby="panel-title"></aside>
+  <div class="dash-shade" data-panel-shade hidden></div>
+  <p class="dash-toast" data-toast role="status" aria-live="polite"></p>
 </div>`;
 
 const owner = page({
-  path: '/owner', title: "Your website | Grandma Vera's Bakery", description: 'Owner page.',
-  scripts: ['owner.js'], noindex: true, body: ownerBody
+  path: '/owner', title: "Owner | Grandma Vera's Bakery", description: 'Owner dashboard.',
+  scripts: ['owner.js'], noindex: true, bare: true, body: ownerBody
 });
 
 /* Legal */

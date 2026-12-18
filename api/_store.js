@@ -74,6 +74,36 @@ export async function saveOrder(order) {
   return order;
 }
 
+// Orders for the owner: recent and upcoming, with their latest status.
+// Status changes are written as small separate markers, so an order file is never overwritten.
+export const ORDER_STATUSES = ['new', 'ready', 'picked-up', 'cancelled'];
+
+export async function listOrders(fromDate) {
+  if (!hasBlob()) {
+    return memory.orders.filter(o => o.pickup.date >= fromDate).map(o => ({ ...o, status: memory.status?.[o.id] || o.status || 'new' }));
+  }
+  const [orderList, statusList] = await Promise.all([
+    list({ prefix: 'orders/', limit: 1000 }),
+    list({ prefix: 'status/', limit: 1000 })
+  ]);
+  const latest = {};
+  for (const b of statusList.blobs) {
+    const m = b.pathname.match(/^status\/([A-Z0-9-]+)\/(\d+)-([a-z-]+)$/);
+    if (m && (!latest[m[1]] || latest[m[1]].ts < m[2])) latest[m[1]] = { ts: m[2], status: m[3] };
+  }
+  const wanted = orderList.blobs.filter(b => {
+    const m = b.pathname.match(/^orders\/(\d{4}-\d{2}-\d{2})\//);
+    return m && m[1] >= fromDate;
+  }).slice(-200);
+  const orders = await Promise.all(wanted.map(b => readJson(b.pathname).catch(() => null)));
+  return orders.filter(Boolean).map(o => ({ ...o, status: latest[o.id] ? latest[o.id].status : (o.status || 'new') }));
+}
+
+export async function setOrderStatus(id, status) {
+  if (!hasBlob()) { memory.status = memory.status || {}; memory.status[id] = status; return; }
+  await put(`status/${id}/${String(Date.now()).padStart(15, '0')}-${status}`, '1', { access: 'private', contentType: 'text/plain', addRandomSuffix: false });
+}
+
 export function checkPassword(given) {
   const expected = process.env.OWNER_PASSWORD;
   if (!expected || typeof given !== 'string' || !given) return false;
