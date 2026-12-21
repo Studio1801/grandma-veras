@@ -547,18 +547,27 @@ async function toggleAlerts(btn) {
 const RV_KEY = 'gv-reviews';
 const RV_DEFAULT = {
   on: true, link: '', delay: 60,
-  msg: "Hi {name}, thank you for picking up your order from Grandma Vera's! How was everything? Tap here to tell us: {link}",
+  msg: "Hi {name}, thank you for picking up your order from Grandma Vera's! If you enjoyed it, would you leave us a quick review on Google? {link}",
   log: {}
 };
 const RV_DELAYS = [[0, 'Right away'], [60, 'An hour after pickup'], [180, 'Three hours after pickup'], [-1, 'The next morning at 10']];
 const rv = {
-  get() { try { return { ...RV_DEFAULT, ...JSON.parse(localStorage.getItem(RV_KEY) || '{}') }; } catch { return { ...RV_DEFAULT }; } },
+  get() {
+    try {
+      const v = { ...RV_DEFAULT, ...JSON.parse(localStorage.getItem(RV_KEY) || '{}') };
+      // Earlier default wordings move to the current one.
+      if (/Tap here to tell us: \{link\}$|a quick review would mean a lot to our family: \{link\}$/.test(v.msg)) v.msg = RV_DEFAULT.msg;
+      return v;
+    } catch { return { ...RV_DEFAULT }; }
+  },
   set(v) { try { localStorage.setItem(RV_KEY, JSON.stringify(v)); } catch {} }
 };
 const firstName = o => String(o.customer.name || '').trim().split(/\s+/)[0] || 'there';
 // {link} is the bakery's own rating page for this order; the Google link sits on that page.
 const rvPage = o => `${location.origin}/review?o=${encodeURIComponent(o.id || 'GV-SAMPLE')}&n=${encodeURIComponent(firstName(o))}`;
-const rvText = (o, cfg = rv.get()) => cfg.msg.replace(/\{name\}/g, firstName(o)).replace(/\{link\}/g, rvPage(o));
+// With a Google link saved, the text goes straight to Google's review box. Without one, it goes to the bakery's rating page.
+const rvGoogle = v => (/^ChIJ[\w-]{10,}$/.test(v || '') ? `https://search.google.com/local/writereview?placeid=${v}` : v || '');
+const rvText = (o, cfg = rv.get()) => cfg.msg.replace(/\{name\}/g, firstName(o)).replace(/\{link\}/g, cfg.link ? rvGoogle(cfg.link) : rvPage(o));
 const rvRating = id => { try { return (JSON.parse(localStorage.getItem('gvd-ratings') || '{}'))[id] || null; } catch { return null; } };
 const rvHref = o => `sms:${String(o.customer.phone).replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(rvText(o))}`;
 
@@ -612,9 +621,9 @@ function openReviewSheet() {
     ${sheetHead('Orders', 'Review texts')}
     <div class="sh-body">
       <label class="check"><input type="checkbox" name="on"${cfg.on ? ' checked' : ''}><span>Ask for a review after pickup<small>When you mark an order Picked up, a thank-you text is lined up for that customer.</small></span></label>
-      <div class="f"><label class="lbl" for="rv-link">Your Google review link</label><span class="sub">After they rate, everyone gets a button that opens Google's review box. Paste the link from Google Business Profile ("Ask for reviews"), or just the Place ID.</span><input class="fld" id="rv-link" name="link" type="text" value="${esc(cfg.link)}" placeholder="https://g.page/r/... or ChIJ..."></div>
+      <div class="f"><label class="lbl" for="rv-link">Your Google review link</label><span class="sub">The text links straight to Google's review box. Paste the link from Google Business Profile ("Ask for reviews"), or just the Place ID.</span><input class="fld" id="rv-link" name="link" type="text" value="${esc(cfg.link)}" placeholder="https://g.page/r/... or ChIJ..."></div>
       <div class="f"><label class="lbl" for="rv-delay">When to send</label><select class="fld" id="rv-delay" name="delay">${RV_DELAYS.map(([v, t]) => `<option value="${v}"${cfg.delay === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
-      <div class="f"><label class="lbl" for="rv-msg">The text</label><span class="sub">{name} becomes their first name, {link} the link to rate their order</span><textarea class="fld serif" id="rv-msg" name="msg" rows="4" data-grow>${esc(cfg.msg)}</textarea></div>
+      <div class="f"><label class="lbl" for="rv-msg">The text</label><span class="sub">{name} becomes their first name, {link} the Google review link</span><textarea class="fld serif" id="rv-msg" name="msg" rows="4" data-grow>${esc(cfg.msg)}</textarea></div>
       <div class="rv-sample"><span class="sub">How it reads</span><p data-rv-sample>${esc(rvText(sample, cfg))}</p></div>
       <p class="ow-err" data-sheet-err></p>
     </div>
