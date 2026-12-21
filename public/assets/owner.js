@@ -547,7 +547,8 @@ async function toggleAlerts(btn) {
 // Orders and one tap opens Messages with the text filled in. (Sending by itself needs a texting service, not set up.)
 const RV_KEY = 'gv-reviews';
 const RV_DEFAULT = {
-  on: true, link: '', delay: 60, subject: 'Thank you for your order, {name}',
+  // Their Google listing ("Vera's Bakery GVB", 416 N Stonestreet Ave, Rockville).
+  on: true, link: 'ChIJ6VCkPXbNt4kRowiu03PpEuM', delay: 60, subject: 'Thank you for your order, {name}',
   msg: "Hi {name}, thank you for picking up your order from Grandma Vera's! If you enjoyed it, would you leave us a quick review on Google? {link}",
   log: {}
 };
@@ -557,6 +558,7 @@ const rv = {
     try {
       const v = { ...RV_DEFAULT, ...JSON.parse(localStorage.getItem(RV_KEY) || '{}') };
       // Earlier default wordings move to the current one.
+      if (!v.link) v.link = RV_DEFAULT.link;
       if (/Tap here to tell us: \{link\}$|a quick review would mean a lot to our family: \{link\}$/.test(v.msg)) v.msg = RV_DEFAULT.msg;
       return v;
     } catch { return { ...RV_DEFAULT }; }
@@ -628,10 +630,30 @@ function rvPreviewHTML(o, cfg, mode) {
       <div class="pvm-mail-body">${linkify(rvMailBody(o, cfg)).replace(/\n/g, '<br>')}</div>
     </div>`;
   }
-  return `<div class="pvm-phone">
-    <div class="pvm-top"><img src="/logo.png" alt=""><strong>Grandma Vera's</strong><small>Text message</small></div>
-    <div class="pvm-thread"><p class="pvm-when">Today ${esc(clock(new Date()))}</p><p class="pvm-bubble">${linkify(rvText(o, cfg))}</p></div>
-  </div>`;
+  // A real iPhone screen (393 x 852 points), drawn like Messages, then scaled down to fit.
+  const t = clock(new Date());
+  const sig = '<svg viewBox="0 0 18 12" width="18" height="12"><rect x="0" y="8" width="3" height="4" rx=".8"/><rect x="5" y="5.5" width="3" height="6.5" rx=".8"/><rect x="10" y="3" width="3" height="9" rx=".8"/><rect x="15" y="0" width="3" height="12" rx=".8"/></svg>';
+  const wifi = '<svg viewBox="0 0 16 12" width="16" height="12"><path d="M8 11.4l2.3-2.6a3.3 3.3 0 0 0-4.6 0z"/><path d="M3.9 6.9a5.9 5.9 0 0 1 8.2 0l1.3-1.5a7.9 7.9 0 0 0-10.8 0z" /><path d="M1.2 4a9.7 9.7 0 0 1 13.6 0L16 2.6a11.6 11.6 0 0 0-16 0z"/></svg>';
+  const batt = '<svg viewBox="0 0 27 13" width="27" height="13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".38"/><rect x="2" y="2" width="20" height="9" rx="2"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2z" opacity=".4"/></svg>';
+  return `<div class="ip-fit"><div class="ip">
+    <div class="ip-screen">
+      <div class="ip-status"><span class="ip-time">${esc(t.replace(/\s?[AP]M$/i, ''))}</span><span class="ip-island"></span><span class="ip-icons">${sig}${wifi}${batt}</span></div>
+      <div class="ip-nav">
+        <span class="ip-back"><svg viewBox="0 0 12 20" width="12" height="20"><path d="M10 2L2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <div class="ip-who"><span class="ip-avatar"><img src="/logo.png" alt=""></span><span class="ip-name">Grandma Vera's<svg viewBox="0 0 8 12" width="6" height="9"><path d="M1.5 1.5L6 6l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span></div>
+        <span class="ip-video"><svg viewBox="0 0 26 18" width="26" height="18"><rect x="1" y="2" width="16" height="14" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M18.5 7.3l5-3.1v9.6l-5-3.1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
+      </div>
+      <div class="ip-thread">
+        <p class="ip-stamp"><b>Text Message</b><br>Today ${esc(t)}</p>
+        <p class="ip-bubble">${linkify(rvText(o, cfg))}</p>
+      </div>
+      <div class="ip-compose">
+        <span class="ip-plus"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+        <span class="ip-field">Text Message<svg viewBox="0 0 14 20" width="12" height="18"><rect x="4" y="1" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M1.5 9a5.5 5.5 0 0 0 11 0M7 14.5V18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+      </div>
+      <span class="ip-home"></span>
+    </div>
+  </div></div>`;
 }
 
 function openReviewSheet() {
