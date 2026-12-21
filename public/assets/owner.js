@@ -224,6 +224,9 @@ function moveInk(animate = true) {
   if (!animate) requestAnimationFrame(() => requestAnimationFrame(() => ink.classList.remove('still')));
 }
 window.addEventListener('resize', () => { moveInk(false); moveStripInk(false); });
+// Tab widths change when the order count or a draft dot appears, or when the fonts finish loading: keep the highlight on the tab.
+if ('ResizeObserver' in window) { const ro = new ResizeObserver(() => moveInk(false)); $$('.ow-tabs [data-view]').forEach(b => ro.observe(b)); }
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { moveInk(false); if (typeof lpInk === 'function' && lp.el) lpInk(false); });
 
 function renderChrome() {
   lpPushSoon();
@@ -1665,7 +1668,7 @@ async function loadAll() {
 
 /* ---------- Live preview beside Menu and Website (desktop only) ---------- */
 // The website in a device frame. Edits are sent straight to it as he types, before they're even saved.
-const LP_DEV = { desktop: { w: 1280, h: 800, label: 'Desktop' }, ipad: { w: 820, h: 1180, label: 'iPad' }, phone: { w: 390, h: 844, label: 'Phone' } };
+const LP_DEV = { desktop: { w: 1280, h: 800, label: 'Computer' }, ipad: { w: 820, h: 1180, label: 'Tablet' }, phone: { w: 390, h: 844, label: 'Phone' } };
 const LP_SITE = { announce: ['/', 'top'], top: ['/', '.hero'], story: ['/', '#story'], menuhead: ['/', '#menu'], markets: ['/', '.markets'], insta: ['/', '.ig'], hourspage: ['/hours', 'top'], footer: ['/', '.site-foot'] };
 const lpPref = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
 const lp = { on: lpPref('gv-lp', 'on') === 'on', dev: LP_DEV[lpPref('gv-lp-dev', 'desktop')] ? lpPref('gv-lp-dev', 'desktop') : 'desktop', page: '/', ready: false, last: '', target: null, el: null, timer: 0 };
@@ -1682,8 +1685,8 @@ function lpBuild() {
   el.className = 'lp';
   el.setAttribute('aria-label', 'Live preview of the website');
   el.innerHTML = `<header class="lp-head">
-      <div class="lp-title"><strong>Live preview</strong><small><i aria-hidden="true"></i>Your draft, as you type</small></div>
-      <div class="lp-seg" role="radiogroup" aria-label="Screen size"><span class="lp-seg-ink" aria-hidden="true"></span>${Object.entries(LP_DEV).map(([k, d]) => `<button type="button" role="radio" data-lp-dev="${k}" aria-checked="${lp.dev === k}" title="${d.label}">${LP_ICON[k]}<span>${d.label}</span></button>`).join('')}</div>
+      <div class="lp-title"><strong>How it looks</strong><small>Before you publish</small></div>
+      <div class="lp-seg" role="radiogroup" aria-label="Screen size"><span class="lp-seg-ink" aria-hidden="true"></span>${Object.entries(LP_DEV).map(([k, d]) => `<button type="button" role="radio" data-lp-dev="${k}" aria-checked="${lp.dev === k}">${d.label}</button>`).join('')}</div>
       <div class="lp-acts">
         <button type="button" class="lp-icon" data-lp-full title="Full screen preview" aria-label="Full screen preview"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 3h5v5M8 17H3v-5M17 3l-6 6M3 17l6-6"/></svg></button>
         <button type="button" class="lp-icon" data-lp-hide title="Hide preview" aria-label="Hide preview"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
@@ -1691,7 +1694,6 @@ function lpBuild() {
     </header>
     <div class="lp-stage" data-lp-stage>
       <div class="lp-device" data-lp-device data-dev="${lp.dev}">
-        <div class="lp-bar" aria-hidden="true"><span class="lp-url"><svg viewBox="0 0 12 12"><rect x="2.5" y="5.5" width="7" height="5" rx="1"/><path d="M4 5.5V4a2 2 0 014 0v1.5"/></svg>grandma-veras-bakery.vercel.app</span></div>
         <div class="lp-screen" data-lp-screen><iframe data-lp-frame title="Website preview" tabindex="-1"></iframe></div>
       </div>
     </div>`;
@@ -1699,7 +1701,7 @@ function lpBuild() {
   show.type = 'button';
   show.className = 'lp-show';
   show.dataset.lpShow = '';
-  show.innerHTML = `${LP_ICON.desktop}<span>Show live preview</span>`;
+  show.innerHTML = '<span>Show how it looks</span>';
   $('[data-dash]').append(el, show);
   lp.el = el;
   lp.showBtn = show;
@@ -1752,8 +1754,8 @@ function lpFit(animate) {
   const W = stage.clientWidth - 40; const H = stage.clientHeight - 40;
   if (W < 50 || H < 50) return;
   const d = LP_DEV[lp.dev];
-  const bez = lp.dev === 'phone' ? 9 : lp.dev === 'ipad' ? 11 : 0;
-  const bar = lp.dev === 'desktop' ? 30 : 0;
+  const bez = lp.dev === 'phone' ? 7 : lp.dev === 'ipad' ? 8 : 0;
+  const bar = 0;
   let s; let h = d.h;
   if (lp.dev === 'desktop') { s = W / d.w; h = Math.round((H - bar) / s); } else s = Math.min(W / (d.w + bez * 2), H / (d.h + bez * 2), 1);
   if (!animate) dev.classList.add('still');

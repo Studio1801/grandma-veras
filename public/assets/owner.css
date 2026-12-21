@@ -834,7 +834,7 @@ select.fld, select.fld:focus, .set select.fld:focus { background-image: url("dat
 body.lp-open .ow-main { max-width: none; margin: 0 calc(var(--lpw) + 16px) 0 0; padding-left: clamp(24px, 3vw, 48px); padding-right: clamp(24px, 3vw, 40px); }
 body.lp-open .ow-view { max-width: 1040px; margin: 0 auto; }
 body.lp-open .ow-dock { left: calc((100vw - var(--lpw) - 16px) / 2); }
-@media (max-width: 1499px) {
+@media (max-width: 1759px) {
   body.lp-open .pg-cols { grid-template-columns: minmax(0, 1fr); }
   body.lp-open .pg-index { display: none; }
 }
@@ -844,3 +844,31 @@ body.lp-open .ow-dock { left: calc((100vw - var(--lpw) - 16px) / 2); }
 body.lp-open .lp { z-index: 42; }
 body.lp-open .ow-sheet { right: calc(var(--lpw) + 30px); transform: translateX(calc(100% + var(--lpw) + 60px)); }
 body.lp-open .ow-sheet.open { transform: none; }
+
+/* Preview panel, calmer: a paper card like the rest of the dashboard */
+.lp { background: var(--sheet); color: var(--ink); box-shadow: var(--lift); border-radius: 22px; }
+.lp-head { align-items: flex-end; gap: 18px; padding: 20px 22px 14px; border-bottom: 1px solid var(--rule); }
+.lp-title strong { font: 600 22px/1.1 var(--serif); color: var(--ink); }
+.lp-title small { display: block; margin-top: 4px; font: 400 14.5px/1.3 var(--sans); color: var(--ink-3); white-space: normal; }
+.lp-seg { gap: 18px; padding: 0 0 2px; border-radius: 0; background: none; }
+.lp-seg button { height: auto; padding: 4px 0 6px; border-radius: 0; color: var(--ink-3); font: 700 15px/1 var(--sans); }
+.lp-seg button[aria-checked="true"] { color: var(--ink); }
+.lp-seg button:hover:not([aria-checked="true"]) { color: var(--ink-2); }
+.lp-seg-ink { top: auto; bottom: 0; height: 2px; border-radius: 2px; background: var(--green); box-shadow: none; }
+.lp-acts { gap: 0; margin-left: 4px; }
+.lp-icon { width: 32px; height: 32px; color: var(--ink-3); }
+.lp-icon:hover { background: rgba(34, 29, 25, .06); color: var(--ink); }
+.lp-stage { margin: 12px; border-radius: 14px; background: #ece4d6; box-shadow: inset 0 0 0 1px rgba(34, 29, 25, .05); }
+.lp-device { background: #2a2520; border-radius: 34px; box-shadow: 0 18px 40px -22px rgba(34, 29, 25, .55), 0 2px 6px -2px rgba(34, 29, 25, .25); }
+.lp-device[data-dev="ipad"] { border-radius: 22px; }
+.lp-device[data-dev="desktop"] { border-radius: 6px; background: transparent; box-shadow: 0 0 0 1px rgba(34, 29, 25, .08), 0 18px 40px -24px rgba(34, 29, 25, .5); }
+.lp-screen { border-radius: 27px; }
+.lp-device[data-dev="ipad"] .lp-screen { border-radius: 14px; }
+.lp-device[data-dev="desktop"] .lp-screen { border-radius: 6px; }
+.lp-show { background: var(--sheet); color: var(--ink); box-shadow: var(--lift); padding: 0 20px; }
+.lp-show:hover { box-shadow: var(--lift), 0 10px 20px -12px rgba(34, 29, 25, .3); }
+
+/* Menu rows stay readable beside the preview: price drops under the name */
+body.lp-open .mn-open { grid-template-columns: 56px minmax(0, 1fr); gap: 4px 16px; }
+body.lp-open .mn-ph { grid-row: span 2; }
+body.lp-open .mn-price { grid-column: 2; justify-self: start; font-size: 16px; }
