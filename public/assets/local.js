@@ -117,6 +117,22 @@ export async function localApi(url, body) {
     return { src: `data:${body.type};base64,${body.data}` };
   }
 
+  if (p === '/api/review') {
+    const all = read('gvd-ratings') || {};
+    if (body === undefined) {
+      let link = '';
+      try { link = (JSON.parse(localStorage.getItem('gv-reviews') || '{}').link) || ''; } catch {}
+      const id = u.searchParams.get('o') || '';
+      return { link, rated: all[id] || null };
+    }
+    const stars = Number.parseInt(body.stars, 10);
+    if (!(stars >= 1 && stars <= 5)) fail('Tap a star first.');
+    if (!/^GV-[A-Z0-9]{5}$/.test(String(body.o || ''))) fail('This link is not complete. Please ask the bakery for a new one.');
+    all[body.o] = { stars, note: String(body.note || '').trim().slice(0, 600), at: new Date().toISOString() };
+    write('gvd-ratings', all);
+    return { ok: true };
+  }
+
   if (p === '/api/order') {
     if (body === undefined) return orderSlots(u.searchParams.get('date'), u.searchParams.get('spot'));
     return placeOrder(body);

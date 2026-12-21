@@ -541,6 +541,106 @@ async function toggleAlerts(btn) {
   btn.setAttribute('aria-pressed', String(alerts.on()));
 }
 
+/* ---------- Review texts ---------- */
+// After an order is picked up, a thank-you text asking for a review is lined up. When it is due, it shows at the top of
+// Orders and one tap opens Messages with the text filled in. (Sending by itself needs a texting service, not set up.)
+const RV_KEY = 'gv-reviews';
+const RV_DEFAULT = {
+  on: true, link: '', delay: 60,
+  msg: "Hi {name}, thank you for picking up your order from Grandma Vera's! How was everything? Tap here to tell us: {link}",
+  log: {}
+};
+const RV_DELAYS = [[0, 'Right away'], [60, 'An hour after pickup'], [180, 'Three hours after pickup'], [-1, 'The next morning at 10']];
+const rv = {
+  get() { try { return { ...RV_DEFAULT, ...JSON.parse(localStorage.getItem(RV_KEY) || '{}') }; } catch { return { ...RV_DEFAULT }; } },
+  set(v) { try { localStorage.setItem(RV_KEY, JSON.stringify(v)); } catch {} }
+};
+const firstName = o => String(o.customer.name || '').trim().split(/\s+/)[0] || 'there';
+// {link} is the bakery's own rating page for this order; the Google link sits on that page.
+const rvPage = o => `${location.origin}/review?o=${encodeURIComponent(o.id || 'GV-SAMPLE')}&n=${encodeURIComponent(firstName(o))}`;
+const rvText = (o, cfg = rv.get()) => cfg.msg.replace(/\{name\}/g, firstName(o)).replace(/\{link\}/g, rvPage(o));
+const rvRating = id => { try { return (JSON.parse(localStorage.getItem('gvd-ratings') || '{}'))[id] || null; } catch { return null; } };
+const rvHref = o => `sms:${String(o.customer.phone).replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(rvText(o))}`;
+
+function rvDue(delay, from = Date.now()) {
+  if (delay >= 0) return from + delay * 60000;
+  const d = new Date(from); d.setDate(d.getDate() + 1); d.setHours(10, 0, 0, 0);
+  return d.getTime();
+}
+function rvSchedule(o) {
+  const cfg = rv.get();
+  if (!cfg.on || cfg.log[o.id]) return;
+  cfg.log[o.id] = { due: rvDue(cfg.delay) };
+  rv.set(cfg);
+}
+function rvUnschedule(id) {
+  const cfg = rv.get();
+  if (cfg.log[id] && !cfg.log[id].sent) { delete cfg.log[id]; rv.set(cfg); }
+}
+function rvMark(id, how) {
+  const cfg = rv.get();
+  cfg.log[id] = { ...(cfg.log[id] || {}), [how]: Date.now() };
+  rv.set(cfg);
+}
+function rvReady() {
+  const cfg = rv.get(); const now = Date.now();
+  return S.orders.filter(o => { const l = cfg.log[o.id]; return l && !l.sent && !l.skipped && l.due <= now && o.status === 'picked-up'; });
+}
+function rvLine(o) {
+  const r = rvRating(o.id);
+  if (r) return `<p class="tk-rv rated"><span class="tk-stars" aria-label="${r.stars} out of 5 stars">${'\u2605'.repeat(r.stars)}<i>${'\u2605'.repeat(5 - r.stars)}</i></span>${r.note ? ` <q>${esc(r.note)}</q>` : ''}</p>`;
+  const l = rv.get().log[o.id];
+  if (!l || o.status !== 'picked-up') return '';
+  const txt = l.sent ? 'Review text sent' : l.skipped ? 'Review text skipped' : l.due <= Date.now() ? 'Review text ready to send' : `Review text at ${clock(new Date(l.due))}${new Date(l.due).toDateString() !== new Date().toDateString() ? ' tomorrow' : ''}`;
+  return `<p class="tk-rv${l.sent ? ' done' : ''}">${esc(txt)}</p>`;
+}
+function rvReadyHTML() {
+  const list = rvReady();
+  if (!list.length) return '';
+  return `<section class="rv-ready" aria-label="Review texts to send">
+    <div class="rv-head"><h2>${list.length === 1 ? 'A review text is ready' : `${list.length} review texts are ready`}</h2><p>One tap opens Messages with the thank-you text filled in.</p></div>
+    <ul>${list.map(o => `<li><span class="rv-who"><strong>${esc(o.customer.name)}</strong><small>${esc(o.customer.phone)}, picked up ${esc(prettyDate(o.pickup.date, { weekday: 'short', month: 'short', day: 'numeric' }))}</small></span>
+      <span class="rv-acts"><button type="button" class="btn text sm" data-rv-skip="${esc(o.id)}">Skip</button><a class="btn primary sm" href="${esc(rvHref(o))}" data-rv-send="${esc(o.id)}">Send text</a></span></li>`).join('')}</ul>
+  </section>`;
+}
+function rvRefresh() { const box = $('[data-rv-ready]'); if (box) box.innerHTML = rvReadyHTML(); }
+
+function openReviewSheet() {
+  const cfg = rv.get();
+  const sample = S.orders.find(o => o.status !== 'cancelled') || { customer: { name: 'Maria Alvarez', phone: '' } };
+  openSheet({ type: 'reviews' }, `<form class="sh-form" data-rv-form novalidate>
+    ${sheetHead('Orders', 'Review texts')}
+    <div class="sh-body">
+      <label class="check"><input type="checkbox" name="on"${cfg.on ? ' checked' : ''}><span>Ask for a review after pickup<small>When you mark an order Picked up, a thank-you text is lined up for that customer.</small></span></label>
+      <div class="f"><label class="lbl" for="rv-link">Your Google review link</label><span class="sub">After they rate, everyone gets a button to post on Google. In Google Business Profile, choose "Ask for reviews" and copy the link.</span><input class="fld" id="rv-link" name="link" type="url" value="${esc(cfg.link)}" placeholder="https://g.page/r/..."></div>
+      <div class="f"><label class="lbl" for="rv-delay">When to send</label><select class="fld" id="rv-delay" name="delay">${RV_DELAYS.map(([v, t]) => `<option value="${v}"${cfg.delay === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="f"><label class="lbl" for="rv-msg">The text</label><span class="sub">{name} becomes their first name, {link} the link to rate their order</span><textarea class="fld serif" id="rv-msg" name="msg" rows="4" data-grow>${esc(cfg.msg)}</textarea></div>
+      <div class="rv-sample"><span class="sub">How it reads</span><p data-rv-sample>${esc(rvText(sample, cfg))}</p></div>
+      <p class="ow-err" data-sheet-err></p>
+    </div>
+    <footer class="sh-foot"><span></span><span class="row-btns"><button type="button" class="btn text" data-close-sheet>Cancel</button><button type="submit" class="btn primary">Save</button></span></footer>
+  </form>`);
+  $('[data-rv-form]').addEventListener('input', e => {
+    const f = e.currentTarget;
+    const tmp = { ...cfg, link: f.elements.link.value.trim(), msg: f.elements.msg.value };
+    $('[data-rv-sample]').textContent = rvText(sample, tmp);
+  });
+}
+
+// Check every half minute for texts that just became due.
+let rvSeen = new Set();
+setInterval(() => {
+  if (!S.orders) return;
+  const ready = rvReady();
+  const fresh = ready.filter(o => !rvSeen.has(o.id));
+  ready.forEach(o => rvSeen.add(o.id));
+  if (fresh.length) {
+    toast(fresh.length === 1 ? `Review text ready for ${fresh[0].customer.name}.` : `${fresh.length} review texts are ready.`);
+    if (typeof chime === 'function' && alerts.on()) chime();
+  }
+  if (S.view === 'orders') { rvRefresh(); $$('.tk').forEach(t => { const o = S.orders.find(x => x.id === t.dataset.order); const old = $('.tk-rv', t); if (o && old) old.outerHTML = rvLine(o); }); }
+}, 30000);
+
 /* ---------- Orders ---------- */
 async function loadOrders(announce = false) {
   try {
@@ -602,6 +702,7 @@ function ticket(o, { state = false } = {}) {
     <span class="tk-tear" aria-hidden="true"></span>
     <ul class="tk-items">${(o.items || []).map(i => `<li><b>${i.qty}</b><span class="n">${esc(i.name)}${i.size ? ` <em>${esc(i.size.toLowerCase())}</em>` : ''}${i.serve ? ` <em class="sv sv-${esc(i.serve)}">${esc(SERVE[i.serve] || i.serve)}</em>` : ''}</span><span class="l" aria-hidden="true"></span><span class="p">${money(i.total)}</span></li>`).join('')}</ul>
     ${o.notes ? `<p class="tk-note">${esc(o.notes)}</p>` : ''}
+    ${rvLine(o)}
     <footer class="tk-foot">
       <p class="tk-total"><small>Pay at pickup</small><strong>${money(orderTotal(o))}</strong></p>
       <div class="tk-acts">${actionsFor(o)}</div>
@@ -714,11 +815,13 @@ function renderOrders() {
     <h1 class="pg-title">Orders</h1>
     <div class="pg-actions">
       <label class="search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg><span class="sr-only">Find an order</span><input type="search" data-osearch value="${esc(S.query)}" placeholder="Find an order" autocomplete="off"></label>
+      <button type="button" class="btn text" data-rv-settings>Review texts</button>
       <button type="button" class="btn text alert-btn${alerts.on() ? ' is-on' : ''}" data-alerts aria-pressed="${alerts.on()}">${alertLabel()}</button>
       <button type="button" class="btn soft" data-refresh-orders title="${S.checkedAt ? `Last checked ${clock(S.checkedAt)}` : ''}">Refresh</button>
     </div>
   </div>
   <p class="pg-lede" data-orders-lede>${esc(ordersSummary())}</p>
+  <div data-rv-ready>${rvReadyHTML()}</div>
   <div class="strip" role="tablist" aria-label="Pickup day" data-strip></div>
   <div class="or-body" data-order-body>${orderBody()}</div>`;
   renderStrip();
@@ -734,6 +837,7 @@ function refreshOrderBody(kind = 'tickets') {
     if (strip) strip.scrollLeft = scroll;
     const lede = $('[data-orders-lede]');
     if (lede) lede.textContent = ordersSummary();
+    rvRefresh();
     renderChrome();
   }, kind);
 }
@@ -741,6 +845,11 @@ function refreshOrderBody(kind = 'tickets') {
 V('orders').addEventListener('click', async e => {
   const al = e.target.closest('[data-alerts]');
   if (al) return toggleAlerts(al);
+  if (e.target.closest('[data-rv-settings]')) return openReviewSheet();
+  const send = e.target.closest('[data-rv-send]');
+  if (send) { rvMark(send.dataset.rvSend, 'sent'); setTimeout(() => refreshOrderBody('fade'), 400); toast('Marked as sent.'); return; }
+  const skip = e.target.closest('[data-rv-skip]');
+  if (skip) { rvMark(skip.dataset.rvSkip, 'skipped'); refreshOrderBody('fade'); return; }
   const t = e.target.closest('[data-day]');
   if (t) {
     if (S.day === t.dataset.day && !S.query) return;
@@ -781,6 +890,8 @@ async function setStatus(id, status) {
   refreshOrderBody();
   try {
     await api('/api/orders', { id, status });
+    if (status === 'picked-up') rvSchedule(o); else if (before === 'picked-up') rvUnschedule(id);
+    if (status === 'picked-up' || before === 'picked-up') refreshOrderBody('fade');
     toast(status === 'ready' ? `${o.customer.name}'s order is ready.` : status === 'picked-up' ? `${o.customer.name} picked up. All done.` : status === 'cancelled' ? `${o.customer.name}'s order is cancelled.` : 'Moved back.');
   } catch (err) {
     o.status = before;
@@ -1464,6 +1575,18 @@ $('[data-sheet]').addEventListener('submit', e => {
     queue('content', 200);
     closeSheet();
     rerenderMenu(gi >= 0 ? `sec-${gi}` : `sec-${S.content.menu.length - 1}`);
+    return;
+  }
+
+  if (sheet.type === 'reviews') {
+    const link = f.elements.link.value.trim();
+    if (link && !/^https?:\/\/\S+$/.test(link)) { fail('The review link should start with https://'); f.elements.link.focus(); return; }
+    if (!f.elements.msg.value.trim()) { fail('Write the text first.'); return; }
+    const cfg = rv.get();
+    rv.set({ ...cfg, on: f.elements.on.checked, link, delay: Number(f.elements.delay.value), msg: f.elements.msg.value.trim() });
+    closeSheet();
+    refreshOrderBody('fade');
+    toast(f.elements.on.checked ? 'Review texts saved.' : 'Review texts are off.');
     return;
   }
 

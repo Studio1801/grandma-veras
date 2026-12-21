@@ -355,6 +355,12 @@ const notFound = page({
 </div></section>`
 });
 
-const pages = { 'index.html': home, 'hours.html': hours, 'owner.html': owner, 'privacy.html': privacy, 'terms.html': terms, '404.html': notFound };
+const review = page({
+  path: '/review', title: "How was your order? | Grandma Vera's Bakery", description: "Tell Grandma Vera's Bakery how your order was.",
+  scripts: ['review.js'], noindex: true, bare: true,
+  body: `<section class="rv-page"><a class="rv-logo" href="/"><img src="/logo.png" width="290" height="238" alt="Grandma Vera's Bakery"></a><div class="rv-card" data-review><p class="rv-lede">Loading\u2026</p></div></section>`
+});
+
+const pages = { 'review.html': review, 'index.html': home, 'hours.html': hours, 'owner.html': owner, 'privacy.html': privacy, 'terms.html': terms, '404.html': notFound };
 for (const [name, html] of Object.entries(pages)) writeFileSync(join(out, name), html);
 console.log('built', Object.keys(pages).join(', '));
