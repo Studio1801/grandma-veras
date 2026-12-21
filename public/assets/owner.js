@@ -612,7 +612,7 @@ function openReviewSheet() {
     ${sheetHead('Orders', 'Review texts')}
     <div class="sh-body">
       <label class="check"><input type="checkbox" name="on"${cfg.on ? ' checked' : ''}><span>Ask for a review after pickup<small>When you mark an order Picked up, a thank-you text is lined up for that customer.</small></span></label>
-      <div class="f"><label class="lbl" for="rv-link">Your Google review link</label><span class="sub">After they rate, everyone gets a button to post on Google. In Google Business Profile, choose "Ask for reviews" and copy the link.</span><input class="fld" id="rv-link" name="link" type="url" value="${esc(cfg.link)}" placeholder="https://g.page/r/..."></div>
+      <div class="f"><label class="lbl" for="rv-link">Your Google review link</label><span class="sub">After they rate, everyone gets a button that opens Google's review box. Paste the link from Google Business Profile ("Ask for reviews"), or just the Place ID.</span><input class="fld" id="rv-link" name="link" type="text" value="${esc(cfg.link)}" placeholder="https://g.page/r/... or ChIJ..."></div>
       <div class="f"><label class="lbl" for="rv-delay">When to send</label><select class="fld" id="rv-delay" name="delay">${RV_DELAYS.map(([v, t]) => `<option value="${v}"${cfg.delay === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="f"><label class="lbl" for="rv-msg">The text</label><span class="sub">{name} becomes their first name, {link} the link to rate their order</span><textarea class="fld serif" id="rv-msg" name="msg" rows="4" data-grow>${esc(cfg.msg)}</textarea></div>
       <div class="rv-sample"><span class="sub">How it reads</span><p data-rv-sample>${esc(rvText(sample, cfg))}</p></div>
@@ -1580,7 +1580,7 @@ $('[data-sheet]').addEventListener('submit', e => {
 
   if (sheet.type === 'reviews') {
     const link = f.elements.link.value.trim();
-    if (link && !/^https?:\/\/\S+$/.test(link)) { fail('The review link should start with https://'); f.elements.link.focus(); return; }
+    if (link && !/^https?:\/\/\S+$/.test(link) && !/^ChIJ[\w-]{10,}$/.test(link)) { fail('Paste the review link (starting with https://) or the Place ID (starting with ChIJ).'); f.elements.link.focus(); return; }
     if (!f.elements.msg.value.trim()) { fail('Write the text first.'); return; }
     const cfg = rv.get();
     rv.set({ ...cfg, on: f.elements.on.checked, link, delay: Number(f.elements.delay.value), msg: f.elements.msg.value.trim() });

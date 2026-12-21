@@ -664,3 +664,4 @@ html.cart-open { overflow: hidden; }
 .rv-google .btn { display: inline-flex; justify-content: center; text-decoration: none; }
 .rv-back { margin: 18px 0 0; font-size: 15px; }
 .rv-back a { color: #2f4b3c; }
+.rv-copied { margin: 10px 0 0; font-size: 14.5px; color: #64594f; }
