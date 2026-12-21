@@ -175,6 +175,7 @@ function setSave(state, msg = '') {
 
 function queue(kind, delay = 650) {
   dirty[kind] = true;
+  if (kind === 'content') lpPushSoon();
   S.status = { ...S.status, any: true };
   clearTimeout(timers[kind]);
   timers[kind] = setTimeout(() => flush(kind), delay);
@@ -225,6 +226,7 @@ function moveInk(animate = true) {
 window.addEventListener('resize', () => { moveInk(false); moveStripInk(false); });
 
 function renderChrome() {
+  lpPushSoon();
   const areas = changedAreas();
   $$('[data-dot]').forEach(d => { d.hidden = !areas.includes(d.dataset.dot); });
   const fresh = S.orders.filter(o => o.status === 'new' && o.pickup.date >= todayYMD()).length;
@@ -291,6 +293,7 @@ function show(name, { instant = false, anchor } = {}) {
     $$('[data-v]').forEach(s => { s.hidden = s.dataset.v !== name; });
     setBandPhoto(name);
     RENDER[name]();
+    lpSync();
     window.scrollTo(0, 0);
     moveInk(!instant);
     sizeBand();
@@ -329,6 +332,7 @@ function watchIndex(view) {
     entries.forEach(en => { if (en.isIntersecting) visible.add(en.target.id); else visible.delete(en.target.id); });
     const first = [...map.keys()].find(id => visible.has(id));
     if (first) links.forEach(a => a.classList.toggle('on', a === map.get(first)));
+    if (first && first.startsWith('ws-') && !document.activeElement.closest('[id^="ws-"]')) lpSiteBlock(first.slice(3));
   }, { rootMargin: '-90px 0px -55% 0px' });
   map.forEach((a, id) => { const el = document.getElementById(id); if (el) indexObserver.observe(el); });
 }
@@ -451,6 +455,9 @@ function closeSheet() {
   const box = $('[data-sheet]');
   if (box.hidden) return;
   if (sheet && (sheet.type === 'stock' || sheet.type === 'item')) setTimeout(() => rerenderMenu(), 60);
+  clearTimeout(lp.itemTimer);
+  lp.itemLive = false;
+  if (lp.ready) { lp.last = ''; lpPushSoon(); }
   box.classList.remove('open');
   $('[data-shade]').classList.remove('open');
   document.body.classList.remove('no-scroll');
@@ -928,7 +935,7 @@ const serveValue = it => { const v = serveOptions(it); return v.length > 1 ? 'bo
 
 function openItemSheet(gi, ii) {
   const isNew = ii < 0;
-  if (!isNew) stk = { gi, ii, month: monthStart(todayYMD()), day: '' };
+  if (!isNew) { stk = { gi, ii, month: monthStart(todayYMD()), day: '' }; lpGo('/', `[data-dish="${S.content.menu[gi].items[ii].id}"]`, { flash: true }); }
   const g = S.content.menu[gi];
   const it = isNew ? { name: '', sub: '', desc: '', sizes: [{ label: 'Each', price: '' }] } : clone(g.items[ii]);
   openSheet({ type: 'item', gi, ii, item: it }, `<form class="sh-form" data-item-form novalidate>
@@ -1371,6 +1378,26 @@ $('[data-sheet]').addEventListener('click', async e => {
 });
 
 $('[data-sheet]').addEventListener('input', e => { if (e.target.matches('[data-grow]')) grow(e.target); });
+// While editing an item, show the change in the live preview before Save.
+$('[data-sheet]').addEventListener('input', e => {
+  if (!sheet || sheet.type !== 'item' || sheet.ii < 0 || !lp.ready || e.target.closest('[data-stock-sec]')) return;
+  const f = e.target.closest('form');
+  if (!f) return;
+  clearTimeout(lp.itemTimer);
+  lp.itemTimer = setTimeout(() => {
+    const c = clone(S.content);
+    const it = c.menu[sheet.gi].items[sheet.ii];
+    const sizes = $$('.pr-row', f).map(r => ({ id: slug(r.querySelector('[name="label"]').value || 'each'), label: r.querySelector('[name="label"]').value.trim() || 'Each', price: Number(r.querySelector('[name="price"]').value) || 0 }));
+    const flavors = f.elements.flavors.value.split('\n').map(x => x.trim()).filter(Boolean).map(n => ({ id: slug(n), name: n }));
+    Object.assign(it, { name: f.elements.name.value.trim() || it.name, sub: f.elements.sub.value.trim(), desc: f.elements.desc.value.trim(), sizes: sizes.length ? sizes : it.sizes });
+    if (flavors.length) it.flavors = flavors; else delete it.flavors;
+    const pd = Number(f.elements.prepDays.value); if (pd !== 1) it.prepDays = pd; else delete it.prepDays;
+    const sv = f.elements.serve.value; if (sv) it.serve = sv === 'both' ? ['hot', 'frozen'] : [sv]; else delete it.serve;
+    lp.itemLive = true;
+    lp.last = '';
+    lpPost({ type: 'gv-content', content: c });
+  }, 120);
+});
 
 $('[data-sheet]').addEventListener('change', async e => {
   if (!e.target.matches('[data-sheet-file]') || !e.target.files[0] || !sheet) return;
@@ -1634,6 +1661,179 @@ async function loadAll() {
   S.liveHours = liveH;
   S.status = draftC.status || { any: false };
 }
+
+
+/* ---------- Live preview beside Menu and Website (desktop only) ---------- */
+// The website in a device frame. Edits are sent straight to it as he types, before they're even saved.
+const LP_DEV = { desktop: { w: 1280, h: 800, label: 'Desktop' }, ipad: { w: 820, h: 1180, label: 'iPad' }, phone: { w: 390, h: 844, label: 'Phone' } };
+const LP_SITE = { announce: ['/', 'top'], top: ['/', '.hero'], story: ['/', '#story'], menuhead: ['/', '#menu'], markets: ['/', '.markets'], insta: ['/', '.ig'], hourspage: ['/hours', 'top'], footer: ['/', '.site-foot'] };
+const lpPref = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
+const lp = { on: lpPref('gv-lp', 'on') === 'on', dev: LP_DEV[lpPref('gv-lp-dev', 'desktop')] ? lpPref('gv-lp-dev', 'desktop') : 'desktop', page: '/', ready: false, last: '', target: null, el: null, timer: 0 };
+const lpWide = matchMedia('(min-width: 1200px)');
+const LP_ICON = {
+  desktop: '<svg viewBox="0 0 22 18" aria-hidden="true"><rect x="1.5" y="1.5" width="19" height="12" rx="2"/><path d="M8 16.5h6M11 13.5v3"/></svg>',
+  ipad: '<svg viewBox="0 0 18 22" aria-hidden="true"><rect x="2" y="1.5" width="14" height="19" rx="2.5"/><path d="M8 17.5h2"/></svg>',
+  phone: '<svg viewBox="0 0 14 22" aria-hidden="true"><rect x="2" y="1.5" width="10" height="19" rx="2.5"/><path d="M6 4h2"/></svg>'
+};
+
+function lpBuild() {
+  if (lp.el) return;
+  const el = document.createElement('aside');
+  el.className = 'lp';
+  el.setAttribute('aria-label', 'Live preview of the website');
+  el.innerHTML = `<header class="lp-head">
+      <div class="lp-title"><strong>Live preview</strong><small><i aria-hidden="true"></i>Your draft, as you type</small></div>
+      <div class="lp-seg" role="radiogroup" aria-label="Screen size"><span class="lp-seg-ink" aria-hidden="true"></span>${Object.entries(LP_DEV).map(([k, d]) => `<button type="button" role="radio" data-lp-dev="${k}" aria-checked="${lp.dev === k}" title="${d.label}">${LP_ICON[k]}<span>${d.label}</span></button>`).join('')}</div>
+      <div class="lp-acts">
+        <button type="button" class="lp-icon" data-lp-full title="Full screen preview" aria-label="Full screen preview"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 3h5v5M8 17H3v-5M17 3l-6 6M3 17l6-6"/></svg></button>
+        <button type="button" class="lp-icon" data-lp-hide title="Hide preview" aria-label="Hide preview"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
+      </div>
+    </header>
+    <div class="lp-stage" data-lp-stage>
+      <div class="lp-device" data-lp-device data-dev="${lp.dev}">
+        <div class="lp-bar" aria-hidden="true"><span class="lp-url"><svg viewBox="0 0 12 12"><rect x="2.5" y="5.5" width="7" height="5" rx="1"/><path d="M4 5.5V4a2 2 0 014 0v1.5"/></svg>grandma-veras-bakery.vercel.app</span></div>
+        <div class="lp-screen" data-lp-screen><iframe data-lp-frame title="Website preview" tabindex="-1"></iframe></div>
+      </div>
+    </div>`;
+  const show = document.createElement('button');
+  show.type = 'button';
+  show.className = 'lp-show';
+  show.dataset.lpShow = '';
+  show.innerHTML = `${LP_ICON.desktop}<span>Show live preview</span>`;
+  $('[data-dash]').append(el, show);
+  lp.el = el;
+  lp.showBtn = show;
+  el.addEventListener('click', e => {
+    const d = e.target.closest('[data-lp-dev]');
+    if (d) return lpDevice(d.dataset.lpDev);
+    if (e.target.closest('[data-lp-hide]')) return lpToggle(false);
+    if (e.target.closest('[data-lp-full]')) return openPreview(lp.page);
+  });
+  show.addEventListener('click', () => lpToggle(true));
+  new ResizeObserver(() => lpFit(false)).observe($('[data-lp-stage]', el));
+  lpWide.addEventListener('change', () => lpSync());
+}
+
+function lpToggle(on) {
+  lp.on = on;
+  try { localStorage.setItem('gv-lp', on ? 'on' : 'off'); } catch {}
+  lpSync();
+}
+
+function lpDevice(dev) {
+  if (!LP_DEV[dev] || dev === lp.dev) return;
+  lp.dev = dev;
+  try { localStorage.setItem('gv-lp-dev', dev); } catch {}
+  $$('[data-lp-dev]', lp.el).forEach(b => b.setAttribute('aria-checked', String(b.dataset.lpDev === dev)));
+  $('[data-lp-device]', lp.el).dataset.dev = dev;
+  lpInk(true);
+  lpFit(true);
+  // The page reflows at the new width; keep the same part in view.
+  setTimeout(() => lpFocus(lp.target && lp.target.sel, { instant: true }), 80);
+}
+
+function lpInk(animate) {
+  const on = $(`[data-lp-dev="${lp.dev}"]`, lp.el);
+  const ink = $('.lp-seg-ink', lp.el);
+  if (!on || !ink) return;
+  if (!animate) ink.style.transition = 'none';
+  ink.style.width = `${on.offsetWidth}px`;
+  ink.style.transform = `translateX(${on.offsetLeft}px)`;
+  if (!animate) requestAnimationFrame(() => { ink.style.transition = ''; });
+}
+
+// Scale the device to fit the panel. Desktop fills the panel; iPad and phone show the whole device.
+function lpFit(animate) {
+  if (!lp.el || lp.el.hidden) return;
+  const stage = $('[data-lp-stage]', lp.el);
+  const dev = $('[data-lp-device]', lp.el);
+  const screen = $('[data-lp-screen]', lp.el);
+  const frame = $('[data-lp-frame]', lp.el);
+  const W = stage.clientWidth - 40; const H = stage.clientHeight - 40;
+  if (W < 50 || H < 50) return;
+  const d = LP_DEV[lp.dev];
+  const bez = lp.dev === 'phone' ? 9 : lp.dev === 'ipad' ? 11 : 0;
+  const bar = lp.dev === 'desktop' ? 30 : 0;
+  let s; let h = d.h;
+  if (lp.dev === 'desktop') { s = W / d.w; h = Math.round((H - bar) / s); } else s = Math.min(W / (d.w + bez * 2), H / (d.h + bez * 2), 1);
+  if (!animate) dev.classList.add('still');
+  dev.style.width = `${Math.round(d.w * s + bez * 2)}px`;
+  dev.style.height = `${Math.round(h * s + bez * 2 + bar)}px`;
+  dev.style.padding = `${bar ? 0 : bez}px ${bez}px ${bez}px`;
+  screen.style.width = `${Math.round(d.w * s)}px`;
+  screen.style.height = `${Math.round(h * s)}px`;
+  frame.style.width = `${d.w}px`;
+  frame.style.height = `${h}px`;
+  frame.style.transform = `scale(${s})`;
+  if (!animate) requestAnimationFrame(() => requestAnimationFrame(() => dev.classList.remove('still')));
+}
+
+function lpPost(msg) {
+  const f = lp.el && $('[data-lp-frame]', lp.el);
+  if (f && f.contentWindow && lp.ready) f.contentWindow.postMessage(msg, location.origin);
+}
+
+function lpPush() {
+  if (!lp.ready || !S.content || lp.itemLive) return;
+  const json = JSON.stringify(S.content);
+  if (json === lp.last) return;
+  lp.last = json;
+  lpPost({ type: 'gv-content', content: JSON.parse(json) });
+}
+function lpPushSoon() { clearTimeout(lp.timer); lp.timer = setTimeout(lpPush, 90); }
+
+function lpFocus(sel, { flash = false, instant = false } = {}) {
+  if (!sel) return;
+  lpPost({ type: 'gv-focus', sel, flash, instant, center: sel.startsWith('[data-dish'), offset: lp.dev === 'phone' ? 70 : 90 });
+}
+
+// Show a part of a page: load the page if needed, then scroll to it.
+function lpGo(page, sel, opts = {}) {
+  lp.target = { page, sel, opts };
+  if (!lp.el || lp.el.hidden) return;
+  if (page !== lp.page || !$('[data-lp-frame]', lp.el).getAttribute('src')) {
+    lp.page = page;
+    lp.ready = false;
+    $('[data-lp-frame]', lp.el).src = `${page}?preview=1`;
+    return;
+  }
+  lpFocus(sel, opts);
+}
+
+function lpSync() {
+  const want = lpWide.matches && (S.view === 'menu' || S.view === 'site');
+  if (want) lpBuild();
+  if (!lp.el) return;
+  const open = want && lp.on;
+  const was = !lp.el.hidden && document.body.classList.contains('lp-open');
+  lp.el.hidden = !open;
+  lp.showBtn.hidden = !(want && !lp.on);
+  document.body.classList.toggle('lp-open', open);
+  if (open && !was) {
+    requestAnimationFrame(() => { lpFit(false); lpInk(false); lp.el.classList.add('in'); });
+    if (S.view === 'menu') lpGo('/', '#menu', { instant: true });
+    else lpGo(...(LP_SITE[lp.lastSite] || ['/', 'top']), { instant: true });
+  } else if (!open) lp.el.classList.remove('in');
+}
+
+addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data || e.data.type !== 'gv-ready' || !lp.el) return;
+  const f = $('[data-lp-frame]', lp.el);
+  if (e.source !== f.contentWindow) return;
+  lp.ready = true;
+  lp.last = '';
+  lpPush();
+  if (lp.target && lp.target.page === lp.page) setTimeout(() => lpFocus(lp.target.sel, { instant: true }), 60);
+});
+
+// Follow along in the Website tab: whatever block he is in shows in the preview.
+function lpSiteBlock(id) {
+  if (!LP_SITE[id] || lp.lastSite === id) return;
+  lp.lastSite = id;
+  lpGo(...LP_SITE[id], { flash: true });
+}
+V('site').addEventListener('focusin', e => { const row = e.target.closest('[id^="ws-"]'); if (row) lpSiteBlock(row.id.slice(3)); });
+V('site').addEventListener('click', e => { const a = e.target.closest('.pg-index a[href^="#ws-"]'); if (a) lpSiteBlock(a.getAttribute('href').slice(4)); });
 
 let pollTimer = null;
 async function openDashboard() {

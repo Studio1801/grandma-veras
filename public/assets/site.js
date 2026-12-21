@@ -189,4 +189,24 @@ export function applyContent(c) {
   document.dispatchEvent(new CustomEvent('gv:content', { detail: c }));
 }
 
-if (document.querySelector('[data-copy], [data-sheets], [data-goods], [data-announce]')) loadContent().then(applyContent);
+// In the dashboard's side preview, the owner's unsaved edits arrive by message and show at once.
+let pushed = false;
+if (PREVIEW && window.parent !== window) {
+  addEventListener('message', e => {
+    if (e.origin !== location.origin || !e.data) return;
+    const m = e.data;
+    if (m.type === 'gv-content' && m.content) { pushed = true; applyContent(m.content); }
+    if (m.type === 'gv-focus') {
+      const el = m.sel ? document.querySelector(m.sel) : null;
+      if (!el && m.sel !== 'top') return;
+      if (!el) { scrollTo({ top: 0, behavior: m.instant ? 'auto' : 'smooth' }); return; }
+      const r = el.getBoundingClientRect();
+      const y = m.center ? r.top + scrollY - Math.max(80, (innerHeight - r.height) / 2) : r.top + scrollY - (m.offset ?? 90);
+      scrollTo({ top: Math.max(0, y), behavior: m.instant ? 'auto' : 'smooth' });
+      if (m.flash) { el.classList.remove('pv-flash'); void el.offsetWidth; el.classList.add('pv-flash'); setTimeout(() => el.classList.remove('pv-flash'), 1600); }
+    }
+  });
+  parent.postMessage({ type: 'gv-ready' }, location.origin);
+}
+
+if (document.querySelector('[data-copy], [data-sheets], [data-goods], [data-announce]')) loadContent().then(c => { if (!pushed) applyContent(c); });
