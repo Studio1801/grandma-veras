@@ -872,3 +872,4 @@ body.lp-open .ow-sheet.open { transform: none; }
 body.lp-open .mn-open { grid-template-columns: 56px minmax(0, 1fr); gap: 4px 16px; }
 body.lp-open .mn-ph { grid-row: span 2; }
 body.lp-open .mn-price { grid-column: 2; justify-self: start; font-size: 16px; }
+.ow-demo-pw { margin: 8px 0 0; font-size: 15px; color: var(--ink-3); } .ow-demo-pw strong { color: var(--ink); }

@@ -7,6 +7,7 @@ import {
 } from './core.js';
 
 export const DEMO = true;
+export const DEMO_PASSWORD = 'Admin';
 
 const K = { content: 'gvd-content', draftContent: 'gvd-draft-content', hours: 'gvd-hours', draftHours: 'gvd-draft-hours', orders: 'gvd-orders' };
 const read = k => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
@@ -52,7 +53,7 @@ export async function localApi(url, body) {
   const p = u.pathname;
   const draft = u.searchParams.has('draft');
 
-  if (p === '/api/owner-login') return { ok: true };
+  if (p === '/api/owner-login') { if ((body && body.password) !== DEMO_PASSWORD) fail('That password did not work.'); return { ok: true }; }
 
   if (p === '/api/content') {
     if (body === undefined) return draft ? { content: getDraftContent() || getContent(), status: status() } : getContent();

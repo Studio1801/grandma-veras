@@ -2,7 +2,7 @@
 // Four tabs: Orders (by pickup day), Menu, Hours, Website (edited in the order the page reads).
 // Menu, hours and website edits save on their own to a draft. Preview shows the draft; Publish puts it live.
 // Sold out switches and order changes go live right away.
-import { DEMO } from './local.js';
+import { DEMO, DEMO_PASSWORD } from './local.js';
 import { DAY_NAMES, COPY_FIELDS, PHOTO_SLOTS, TZ, MAX_GOODS, slug, money, priceText, todayYMD, addDays, prettyDate, dayKey, fmtRange, upgradeContent, SERVE, serveOptions, prepDays, maxPerDay, stockFor, itemWindow, slotSettings } from './core.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1905,8 +1905,13 @@ loginForm.addEventListener('submit', async e => {
   }
 });
 
-// Demo: no sign in at all.
-if (DEMO && !password) { password = 'demo'; store.set(password); }
+// Demo: the password is shown and filled in on the sign in page.
+if (DEMO) {
+  if (password !== DEMO_PASSWORD) { store.clear(); password = ''; }
+  const pw = $('#pw');
+  pw.value = DEMO_PASSWORD;
+  pw.insertAdjacentHTML('afterend', `<p class="ow-demo-pw">Password: <strong>${DEMO_PASSWORD}</strong></p>`);
+}
 
 if (password) {
   const wrap = $('[data-login-wrap]');
