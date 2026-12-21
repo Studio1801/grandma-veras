@@ -776,3 +776,17 @@ select.fld, select.fld:focus, .set select.fld:focus { background-image: url("dat
 .sc-key .k.ownt { background: var(--tint, #f7f2e9); box-shadow: inset 0 -3px 0 var(--green); }
 .sc-every .sc-day-row { max-width: 460px; }
 @media (max-width: 640px) { .sc-t { font-size: 9.5px; } }
+/* Item editor: options and inline stock calendar */
+.lbl + .sub, .opts .sub { display: block; margin: -2px 0 8px; font-size: 14.5px; line-height: 1.3; color: var(--ink-3); }
+.opts { align-items: end; gap: 16px; }
+.opts .fld { margin-top: 0; }
+.item-stock { margin: 28px -4px 8px; padding: 22px 4px 0; border-top: 1px solid var(--rule); }
+.item-stock h3 { margin: 0; font: 600 22px/1.2 var(--serif); }
+.item-stock > .hint { margin: 4px 0 16px; }
+.sc-defaults { display: grid; grid-template-columns: 1fr; gap: 18px; }
+.sc-defaults .sc-every { margin: 0; }
+.sc-every + .sc-every { margin-top: 0; }
+.sc-defaults .sc-day-row { max-width: none; }
+.btn-link, button.link { padding: 0; border: 0; background: none; color: var(--green-ink); font: 700 14.5px/1.3 var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.sc-defaults + .sc-cal { margin-top: 22px; }
+@media (max-width: 640px) { .sc-defaults { grid-template-columns: 1fr; } }

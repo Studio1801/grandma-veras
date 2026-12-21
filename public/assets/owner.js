@@ -450,7 +450,7 @@ function openSheet(state, html) {
 function closeSheet() {
   const box = $('[data-sheet]');
   if (box.hidden) return;
-  if (sheet && sheet.type === 'stock') setTimeout(() => rerenderMenu(), 60);
+  if (sheet && (sheet.type === 'stock' || sheet.type === 'item')) setTimeout(() => rerenderMenu(), 60);
   box.classList.remove('open');
   $('[data-shade]').classList.remove('open');
   document.body.classList.remove('no-scroll');
@@ -928,6 +928,7 @@ const serveValue = it => { const v = serveOptions(it); return v.length > 1 ? 'bo
 
 function openItemSheet(gi, ii) {
   const isNew = ii < 0;
+  if (!isNew) stk = { gi, ii, month: monthStart(todayYMD()), day: '' };
   const g = S.content.menu[gi];
   const it = isNew ? { name: '', sub: '', desc: '', sizes: [{ label: 'Each', price: '' }] } : clone(g.items[ii]);
   openSheet({ type: 'item', gi, ii, item: it }, `<form class="sh-form" data-item-form novalidate>
@@ -942,12 +943,11 @@ function openItemSheet(gi, ii) {
         <button type="button" class="add-line sm" data-add-price><span aria-hidden="true">+</span>Add a size</button>
       </div>
       <div class="f"><label class="lbl" for="i-flavors">Fillings or flavors <span>one per line, optional</span></label><textarea class="fld serif" id="i-flavors" name="flavors" rows="3" data-grow>${esc((it.flavors || []).map(f => f.name).join('\n'))}</textarea></div>
-      <div class="f grid2">
-        <label><span class="lbl">Order ahead</span><select class="fld" name="prepDays">${[0, 1, 2, 3, 4, 5, 6, 7].map(n => `<option value="${n}"${prepDays(it) === n ? ' selected' : ''}>${n === 0 ? 'Same day' : n === 1 ? '1 day (the day before)' : `${n} days`}</option>`).join('')}</select></label>
-        <label><span class="lbl">Hot or frozen</span><select class="fld" name="serve">${[['', 'Not needed'], ['hot', 'Hot only'], ['frozen', 'Frozen only'], ['both', 'Customer picks']].map(([v, t]) => `<option value="${v}"${serveValue(it) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <div class="f grid2 opts">
+        <label><span class="lbl">Order ahead</span><span class="sub">How early to order</span><select class="fld" name="prepDays">${[0, 1, 2, 3, 4, 5, 6, 7].map(n => `<option value="${n}"${prepDays(it) === n ? ' selected' : ''}>${n === 0 ? 'Same day' : n === 1 ? '1 day (the day before)' : `${n} days`}</option>`).join('')}</select></label>
+        <label><span class="lbl">Hot or frozen</span><span class="sub">Or let customers choose</span><select class="fld" name="serve">${[['', 'Not needed'], ['hot', 'Hot only'], ['frozen', 'Frozen only'], ['both', 'Customer picks']].map(([v, t]) => `<option value="${v}"${serveValue(it) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       </div>
-      <p class="hint tight">Order ahead blocks pickup days that are too soon. Same day allows orders for today, at least an hour before pickup. Hot or frozen asks the customer how they want it.</p>
-      ${isNew ? '' : `<div class="f stock-link"><span class="lbl">Daily stock and pickup hours</span><button type="button" class="stock-row" data-stock-from-item><span><strong>${maxPerDay(it) ? `${maxPerDay(it)} a day` : 'No limit'}</strong><small>${[it.window ? `Pickup ${fmtRange(it.window.from, it.window.to)}` : 'All opening hours', it.stock || it.windows ? 'some days changed' : ''].filter(Boolean).join(', ')}</small></span><span class="go">Open calendar</span></button></div>`}
+      ${isNew ? '' : `<section class="item-stock"><h3>Stock and pickup hours</h3><p class="hint">These save live right away, no need to press Save.</p><div data-stock-sec>${stockBody(S.content.menu[gi].items[ii])}</div></section>`}
       ${isNew ? '' : `<div class="f"><span class="lbl">Place on the menu</span>
         <div class="row-btns"><button type="button" class="btn soft sm" data-item-move="-1" ${ii === 0 ? 'disabled' : ''}>Move up</button><button type="button" class="btn soft sm" data-item-move="1" ${ii === g.items.length - 1 ? 'disabled' : ''}>Move down</button></div></div>`}
       <p class="ow-err" data-sheet-err></p>
@@ -1058,6 +1058,28 @@ function dayEditor(it, d) {
   </div>`;
 }
 
+// The every-day stock and hours, then the month calendar. Used in the stock sheet and inside the item editor.
+function stockBody(it) {
+  return `<div class="sc-defaults">
+      <div class="f sc-every">
+        <label class="lbl" for="sc-def">Stock every day</label>
+        <span class="sub">Empty means no limit</span>
+        <div class="sc-day-row"><input class="fld" id="sc-def" type="number" min="0" max="999" inputmode="numeric" data-sc-def value="${maxPerDay(it) || ''}" placeholder="No limit"><button type="button" class="btn soft sm" data-sc-def-save>Save</button></div>
+      </div>
+      <div class="f sc-every">
+        <span class="lbl">Pickup hours every day</span>
+        <span class="sub">${it.window ? '<button type="button" class="link" data-wt-clear>Use all opening hours</button>' : 'Empty means all opening hours'}</span>
+        <div class="sc-day-row">${timePair('wt', it.window ? [it.window.from, it.window.to] : null)}<button type="button" class="btn soft sm" data-wt-save>Save</button></div>
+      </div>
+    </div>
+    <div class="sc-cal" data-sc-cal>${stockCal()}</div>
+    <p class="sc-key"><span class="k own"></span>Own number<span class="k ownt"></span>Own hours<span class="k full"></span>Sold out<span class="k zero"></span>None</p>`;
+}
+function drawStockSec() {
+  const sec = $('[data-stock-sec]');
+  if (sec && stk) sec.innerHTML = stockBody(S.content.menu[stk.gi].items[stk.ii]);
+}
+
 function openStockSheet(gi, ii, keep) {
   const it = S.content.menu[gi].items[ii];
   const scroll = keep && $('.sh-body') ? $('.sh-body').scrollTop : 0;
@@ -1065,19 +1087,7 @@ function openStockSheet(gi, ii, keep) {
   openSheet({ type: 'stock', gi, ii }, `<div class="sh-form stock-sheet">
     ${sheetHead(it.name, 'Stock and pickup hours')}
     <div class="sh-body">
-      <div class="f sc-every">
-        <label class="lbl" for="sc-def">Every day</label>
-        <p class="hint">How many you can make for one pickup day. Leave empty for no limit. When it runs out, customers can't order more for that day.</p>
-        <div class="sc-day-row"><input class="fld" id="sc-def" type="number" min="0" max="999" inputmode="numeric" data-sc-def value="${maxPerDay(it) || ''}" placeholder="No limit"><button type="button" class="btn soft sm" data-sc-def-save>Save</button></div>
-      </div>
-      <div class="f sc-every">
-        <span class="lbl">Pickup hours, every day</span>
-        <p class="hint">Only if this item is ready later or gone early. Leave empty to use all your opening hours.</p>
-        <div class="sc-day-row">${timePair('wt', it.window ? [it.window.from, it.window.to] : null)}<button type="button" class="btn soft sm" data-wt-save>Save</button></div>
-        ${it.window ? '<div class="row-btns"><button type="button" class="btn text sm" data-wt-clear>Use all opening hours</button></div>' : ''}
-      </div>
-      <div class="sc-cal" data-sc-cal>${stockCal()}</div>
-      <p class="sc-key"><span class="k own"></span>Own number<span class="k ownt"></span>Own hours<span class="k full"></span>Sold out<span class="k zero"></span>None</p>
+      <div data-stock-sec>${stockBody(it)}</div>
     </div>
     <footer class="sh-foot"><span class="hint">Changes go live right away.</span><button type="button" class="btn primary" data-close-sheet>Done</button></footer>
   </div>`);
@@ -1124,7 +1134,7 @@ async function saveTimes(date, win) {
   };
   const before = clone(it);
   apply(it); apply(allItemsOf(S.live).find(x => x.id === it.id));
-  if (date) drawStock(); else openStockSheet(stk.gi, stk.ii, stk);
+  if (date) drawStock(); else drawStockSec();
   try {
     const r = await api('/api/content', { op: 'times', id: it.id, date, ...(win || {}) });
     S.status = r.status;
@@ -1147,7 +1157,7 @@ function readPair(attr) {
 $('[data-sheet]').addEventListener('click', e => {
   if (!sheet) return;
   if (sheet.type === 'item' && e.target.closest('[data-stock-from-item]')) { const { gi, ii } = sheet; return openStockSheet(gi, ii); }
-  if (sheet.type !== 'stock') return;
+  if (sheet.type !== 'stock' && sheet.type !== 'item') return;
   const t = e.target;
   const mo = t.closest('[data-sc-month]');
   if (mo) { stk.month = addMonths(stk.month, Number(mo.dataset.scMonth)); stk.day = ''; return drawStock(); }
@@ -1176,7 +1186,8 @@ $('[data-sheet]').addEventListener('click', e => {
   }
 });
 $('[data-sheet]').addEventListener('keydown', e => {
-  if (!sheet || sheet.type !== 'stock' || e.key !== 'Enter') return;
+  if (!sheet || (sheet.type !== 'stock' && sheet.type !== 'item') || e.key !== 'Enter') return;
+  if (e.target.closest('[data-stock-sec]')) e.preventDefault();
   if (e.target.matches('[data-sc-val]')) { e.preventDefault(); $('[data-sc-save]').click(); }
   if (e.target.matches('[data-sc-def]')) { e.preventDefault(); $('[data-sc-def-save]').click(); }
 });
@@ -1391,7 +1402,11 @@ $('[data-sheet]').addEventListener('submit', e => {
     const ids = new Set(allItems().map(x => x.it.id));
     let id = old.id;
     if (!id) { id = slug(name) || 'item'; while (ids.has(id)) id += '-2'; }
-    const item = { ...old, id, name, sub: f.elements.sub.value.trim(), desc: f.elements.desc.value.trim(), sizes: sizes.map(z => ({ ...z, price: Number(z.price) })) };
+    // Stock and pickup hours were saved live from the calendar while this was open; keep those.
+    const cur = ii >= 0 ? S.content.menu[gi].items[ii] : {};
+    const kept = {};
+    for (const k of ['maxPerDay', 'stock', 'window', 'windows']) { delete old[k]; if (cur[k] !== undefined) kept[k] = cur[k]; }
+    const item = { ...old, ...kept, id, name, sub: f.elements.sub.value.trim(), desc: f.elements.desc.value.trim(), sizes: sizes.map(z => ({ ...z, price: Number(z.price) })) };
     if (item.photo && (!item.photo.alt || item.photo.alt === 'A photo of this item')) item.photo.alt = name;
     if (flavors.length) item.flavors = flavors; else delete item.flavors;
     const pd = Number(f.elements.prepDays.value);
