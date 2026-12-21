@@ -371,6 +371,11 @@ export function upgradeContent(c) {
     for (const g of out.menu || []) for (const it of g.items || []) if (!it.photo && ITEM_PHOTO[it.id]) it.photo = { ...ITEM_PHOTO[it.id] };
     out.schema = 2;
   }
+  // Savory items and soups can be picked up hot or frozen; the customer chooses.
+  if (out.schema < 3) {
+    for (const g of out.menu || []) if (/savory|soup|stew/i.test(g.group || '')) for (const it of g.items || []) if (!it.serve) it.serve = ['hot', 'frozen'];
+    out.schema = 3;
+  }
   return out;
 }
 
@@ -390,7 +395,7 @@ const okSrc = v => typeof v === 'string' && (/^\/photos\/[a-z0-9-]+\.(jpg|jpeg|p
 
 // Cleans whatever the owner page sends, so the public site never breaks.
 export function cleanContent(input) {
-  const out = { schema: 2, menu: [], copy: {}, photos: {}, updatedAt: new Date().toISOString() };
+  const out = { schema: 3, menu: [], copy: {}, photos: {}, updatedAt: new Date().toISOString() };
   const groups = Array.isArray(input && input.menu) ? input.menu.slice(0, 12) : [];
   const usedItems = new Set();
   for (const g of groups) {

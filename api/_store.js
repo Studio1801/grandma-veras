@@ -59,7 +59,7 @@ export async function saveDraftHours(data) { return writeVersion('draft/hours/',
 /* Content: menu, words, photos */
 export async function getContent() {
   const c = await readLatest('content/');
-  return c ? upgradeContent(c) : DEFAULT_CONTENT;
+  return upgradeContent(c || DEFAULT_CONTENT);
 }
 export async function getDraftContent() {
   const c = await readLatest('draft/content/');
