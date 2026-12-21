@@ -84,6 +84,8 @@ export default async function handler(req, res) {
   if (digits.length < 10 || digits.length > 11) errors.phone = 'Add a phone number we can call or text.';
 
   const notes = clean(body.notes, 400);
+  const email = clean(body.email, 120);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Check the email address.';
 
   let hours;
   try { hours = await getHours(); } catch (err) {
@@ -141,7 +143,7 @@ export default async function handler(req, res) {
     createdAt: new Date().toISOString(),
     status: 'new',
     payment: 'Pay at pickup',
-    customer: { name, phone },
+    customer: { name, phone, ...(email ? { email } : {}) },
     pickup: {
       spot: spot.id,
       place: spot.label,

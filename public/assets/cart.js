@@ -77,6 +77,7 @@ document.body.insertAdjacentHTML('beforeend', `
         <legend>Your details</legend>
         <div class="field"><label for="c-name">Name for the order</label><input id="c-name" name="name" autocomplete="name" required><p class="err" data-err="name"></p></div>
         <div class="field"><label for="c-phone">Phone</label><input id="c-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" required><p class="err" data-err="phone"></p></div>
+        <div class="field"><label for="c-email">Email <span class="opt">(optional)</span></label><input id="c-email" name="email" type="email" autocomplete="email" inputmode="email"><p class="err" data-err="email"></p></div>
         <div class="field"><label for="c-notes">Anything we should know? <span class="opt">(optional, like juice add-ins)</span></label><textarea id="c-notes" name="notes" maxlength="400"></textarea></div>
         <div class="hp" aria-hidden="true"><label for="c-website">Leave this empty</label><input id="c-website" name="website" tabindex="-1" autocomplete="off"></div>
       </fieldset>
@@ -296,6 +297,7 @@ form.addEventListener('input', e => {
   if (e.target.name === 'time') setErr('time');
   if (e.target.name === 'name') setErr('name');
   if (e.target.name === 'phone') setErr('phone');
+  if (e.target.name === 'email') setErr('email');
 });
 
 form.addEventListener('submit', async e => {
@@ -306,7 +308,7 @@ form.addEventListener('submit', async e => {
     return;
   }
   e.preventDefault();
-  ['spot', 'date', 'time', 'name', 'phone', 'form'].forEach(k => setErr(k));
+  ['spot', 'date', 'time', 'name', 'phone', 'email', 'form'].forEach(k => setErr(k));
   const payload = {
     items: cart.map(l => ({ key: l.key, size: l.size, qty: l.qty, serve: l.serve || '' })),
     spot: form.elements.spot ? form.elements.spot.value : '',
@@ -314,6 +316,7 @@ form.addEventListener('submit', async e => {
     time: form.elements.time ? form.elements.time.value : '',
     name: form.elements.name.value,
     phone: form.elements.phone.value,
+    email: form.elements.email.value.trim(),
     notes: form.elements.notes.value,
     website: form.elements.website.value
   };
@@ -325,6 +328,7 @@ form.addEventListener('submit', async e => {
   if (payload.name.trim().length < 2) local.name = 'Add the name for the order.';
   const digits = payload.phone.replace(/\D/g, '');
   if (digits.length < 10 || digits.length > 11) local.phone = 'Add a phone number we can call or text.';
+  if (payload.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) local.email = 'Check the email address.';
   if (Object.keys(local).length) {
     Object.entries(local).forEach(([k, v]) => setErr(k, v));
     const first = drawer.querySelector('.err:not(:empty)');

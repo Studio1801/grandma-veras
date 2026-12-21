@@ -277,6 +277,7 @@ const ownerBody = `<div class="ow" data-owner>
         <button type="button" data-view="menu"><span>Menu</span><i class="ow-dot" data-dot="menu" hidden></i></button>
         <button type="button" data-view="hours"><span>Hours</span><i class="ow-dot" data-dot="hours" hidden></i></button>
         <button type="button" data-view="site"><span>Website</span><i class="ow-dot" data-dot="site" hidden></i></button>
+        <button type="button" data-view="reviews"><span>Reviews</span></button>
       </nav>
       <div class="ow-top-end">
         <a class="ow-live" href="/" target="_blank" rel="noopener">View website</a>
@@ -287,6 +288,7 @@ const ownerBody = `<div class="ow" data-owner>
       <section class="ow-view" data-v="menu" hidden></section>
       <section class="ow-view" data-v="hours" hidden></section>
       <section class="ow-view" data-v="site" hidden></section>
+      <section class="ow-view" data-v="reviews" hidden></section>
     </div>
   </div>
   <div class="ow-dock" data-dock aria-live="polite"></div>

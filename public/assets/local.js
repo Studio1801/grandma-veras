@@ -175,6 +175,8 @@ function placeOrder(body) {
   const phone = String(body.phone || '').trim().slice(0, 30);
   const digits = phone.replace(/\D/g, '');
   if (digits.length < 10 || digits.length > 11) errors.phone = 'Add a phone number we can call or text.';
+  const email = String(body.email || '').trim().slice(0, 120);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Check the email address.';
   const spot = pickupSpots(hours).find(s => s.id === body.spot);
   const date = String(body.date || '');
   const notice = items.length ? items.reduce((n, i) => Math.max(n, i.prepDays ?? 1), 0) : 1;
@@ -205,7 +207,7 @@ function placeOrder(body) {
   const id = `GV-${Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('')}`;
   const order = {
     id, createdAt: new Date().toISOString(), status: 'new', payment: 'Pay at pickup',
-    customer: { name, phone },
+    customer: { name, phone, ...(email ? { email } : {}) },
     pickup: {
       spot: spot.id, place: spot.label, address: spot.market ? spot.market.address : hours.kitchen.address, date, dateLabel: prettyDate(date),
       window: rangeLabel(pickupRange(hours, spot.id, date, cartItems)) || spotWindow(hours, spot.id, date),
