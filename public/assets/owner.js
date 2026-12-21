@@ -720,19 +720,44 @@ const allRatings = () => { try { return JSON.parse(localStorage.getItem('gvd-rat
 const starRow = n => `<span class="tk-stars" aria-label="${n} out of 5 stars">${'\u2605'.repeat(n)}<i>${'\u2605'.repeat(5 - n)}</i></span>`;
 let rvwFilter = 'all';
 
+// Demo: a few sample ratings so the tab shows how it works. Marked "Sample" and removable.
+const SAMPLES = [
+  ['Sofia', 5, 'The pão de queijo was still warm when we got home. We finished the whole bag in the car.', 1, '6 Pão de queijo'],
+  ['Daniel', 5, 'Beef empanadas are the best I have had outside of Buenos Aires. Pickup took one minute.', 2, '4 Empanada, Ground beef and potato'],
+  ['Grace', 4, 'Lovely scones. Would love a bigger size for the coffee cake.', 4, '2 Scone, Blueberry, 1 Blueberry coffee cake'],
+  ['Marcus', 5, '', 6, '1 Brazilian fish stew'],
+  ['Lena', 3, 'Churros were good but a little soft by the time we ate them.', 9, '3 Churros']
+];
+function seedSamples() {
+  try {
+    if (localStorage.getItem('gv-samples-cleared') || Object.keys(allRatings()).length) return;
+    const out = {};
+    SAMPLES.forEach(([name, stars, note, daysAgo, what], i) => {
+      out[`GV-SMPL${i}`] = { stars, note, at: new Date(Date.now() - daysAgo * 864e5).toISOString(), sample: true, name, what };
+    });
+    localStorage.setItem('gvd-ratings', JSON.stringify(out));
+  } catch {}
+}
+function clearSamples() {
+  const all = allRatings();
+  Object.keys(all).forEach(k => { if (all[k].sample) delete all[k]; });
+  try { localStorage.setItem('gvd-ratings', JSON.stringify(all)); localStorage.setItem('gv-samples-cleared', '1'); } catch {}
+  const rp = replies.get(); Object.keys(rp).forEach(k => { if (k.startsWith('GV-SMPL')) delete rp[k]; }); replies.set(rp);
+}
+
 function reviewList() {
   const rp = replies.get();
   return Object.entries(allRatings()).map(([id, r]) => {
     const o = S.orders.find(x => x.id === id);
-    return { id, ...r, order: o || null, name: o ? o.customer.name : 'A customer', reply: rp[id] || null };
+    return { id, ...r, order: o || null, name: o ? o.customer.name : r.name || 'A customer', reply: rp[id] || null };
   }).sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
 function reviewCard(r) {
   const o = r.order;
-  const what = o ? o.items.map(i => `${i.qty} ${i.name}`).join(', ') : '';
+  const what = o ? o.items.map(i => `${i.qty} ${i.name}`).join(', ') : r.what || '';
   return `<article class="rvw-card" data-rid="${esc(r.id)}">
-    <header><div><h3>${esc(r.name)}</h3><p>${starRow(r.stars)}<span>${esc(prettyDate(String(r.at).slice(0, 10), { month: 'short', day: 'numeric' }))}</span></p></div><span class="rvw-src">Rating page</span></header>
+    <header><div><h3>${esc(r.name)}</h3><p>${starRow(r.stars)}<span>${esc(prettyDate(String(r.at).slice(0, 10), { month: 'short', day: 'numeric' }))}</span></p></div><span class="rvw-src${r.sample ? ' sample' : ''}">${r.sample ? 'Sample' : 'Rating page'}</span></header>
     ${r.note ? `<blockquote>${esc(r.note)}</blockquote>` : '<p class="rvw-none">No comment, just the stars.</p>'}
     ${what ? `<p class="rvw-what">${esc(what)}</p>` : ''}
     ${r.reply ? `<div class="rvw-reply"><span>Your reply</span><p>${esc(r.reply.text)}</p>
@@ -742,6 +767,7 @@ function reviewCard(r) {
 }
 
 function renderReviews() {
+  seedSamples();
   const list = reviewList();
   const n = list.length;
   const avg = n ? list.reduce((s, r) => s + r.stars, 0) / n : 0;
@@ -764,7 +790,7 @@ function renderReviews() {
       </section>
     </aside>
     <div class="rvw-main">
-      <div class="rvw-filter" role="tablist"><button type="button" role="tab" data-rvw-f="all" aria-selected="${rvwFilter === 'all'}">All<span>${n}</span></button><button type="button" role="tab" data-rvw-f="open" aria-selected="${rvwFilter === 'open'}">Needs a reply<span>${open}</span></button></div>
+      <div class="rvw-filter" role="tablist"><button type="button" role="tab" data-rvw-f="all" aria-selected="${rvwFilter === 'all'}">All<span>${n}</span></button><button type="button" role="tab" data-rvw-f="open" aria-selected="${rvwFilter === 'open'}">Needs a reply<span>${open}</span></button>${list.some(r => r.sample) ? '<button type="button" class="rvw-clear" data-rvw-clear>Remove samples</button>' : ''}</div>
       ${shown.length ? shown.map(reviewCard).join('') : `<div class="or-empty"><p>${n ? 'Every rating has a reply.' : 'No ratings yet.'}</p><small>${n ? 'Nice work.' : 'When a customer picks up, the review text asks them how it was. Their stars and comment show up here.'}</small></div>`}
     </div>
   </div>`;
@@ -773,6 +799,7 @@ function renderReviews() {
 
 V('reviews').addEventListener('click', e => {
   if (e.target.closest('[data-rv-settings]')) return openReviewSheet();
+  if (e.target.closest('[data-rvw-clear]')) { clearSamples(); transition(renderReviews, 'fade'); toast('Sample ratings removed.'); return; }
   const f = e.target.closest('[data-rvw-f]');
   if (f) { rvwFilter = f.dataset.rvwF; transition(renderReviews, 'fade'); return; }
   const card = e.target.closest('[data-rid]');

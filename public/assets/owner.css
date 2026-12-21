@@ -989,3 +989,6 @@ body.lp-open .mn-price { grid-column: 2; justify-self: start; font-size: 16px; }
 .ip-field svg { color: #9d9da1; }
 .ip-home { position: absolute; left: 50%; bottom: 8px; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: #000; }
 @media (max-width: 820px) { .ip-fit { --s: .62; } }
+.rvw-src.sample { background: #f5e6c8; color: var(--wheat-ink); }
+.rvw-filter .rvw-clear { margin-left: auto; background: transparent !important; box-shadow: none; color: var(--ink-3); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.rvw-filter .rvw-clear { color: var(--band-ink); opacity: .85; } .rvw-filter .rvw-clear:hover { opacity: 1; }
