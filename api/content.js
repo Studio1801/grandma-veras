@@ -1,4 +1,4 @@
-import { getContent, getDraftContent, saveDraftContent, setSoldOut, draftStatus, checkPassword, requireOwner, readBody, clean } from './_store.js';
+import { getContent, getDraftContent, saveDraftContent, setSoldOut, setStock, draftStatus, checkPassword, requireOwner, readBody, clean } from './_store.js';
 import { cleanContent } from '../public/assets/core.js';
 
 // GET: the live content for the website.
@@ -25,6 +25,15 @@ export default async function handler(req, res) {
       if (body.op === 'soldout') {
         const live = await setSoldOut(clean(body.id, 60), Boolean(body.hidden));
         if (!live) return res.status(404).json({ error: 'That item is not on the menu.' });
+        return res.status(200).json({ ok: true, status: await draftStatus() });
+      }
+      if (body.op === 'stock') {
+        const date = body.date ? clean(body.date, 10) : '';
+        if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'That date is not valid.' });
+        const n = body.value === null || body.value === '' || body.value === undefined ? null : Number.parseInt(body.value, 10);
+        if (n !== null && !(n >= 0 && n <= 999)) return res.status(400).json({ error: 'Use a number from 0 to 999.' });
+        const ok = await setStock(clean(body.id, 60), date, date ? n : (n || null));
+        if (!ok) return res.status(404).json({ error: 'That item is not on the menu.' });
         return res.status(200).json({ ok: true, status: await draftStatus() });
       }
       const data = cleanContent(body.content || body);

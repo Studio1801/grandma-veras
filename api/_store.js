@@ -1,6 +1,6 @@
 import { put, list, get, del } from '@vercel/blob';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { DEFAULT_HOURS, DEFAULT_CONTENT, upgradeContent } from '../public/assets/core.js';
+import { DEFAULT_HOURS, DEFAULT_CONTENT, upgradeContent, cleanContent } from '../public/assets/core.js';
 
 // Storage for the site's own data, in a private Vercel Blob store.
 // Live data sits under hours/ and content/. Owner edits go to draft/hours/ and draft/content/
@@ -102,6 +102,29 @@ export async function setSoldOut(itemId, hidden) {
   if (inLive) { live.updatedAt = new Date().toISOString(); await saveLiveContent(live); }
   if (inDraft) await saveDraftContent(draft);
   return inLive || inDraft ? live : null;
+}
+
+// Daily stock changes go live right away, like sold out. date: set or clear one day; no date: the every-day number.
+export async function setStock(itemId, date, value) {
+  const patch = c => {
+    let hit = false;
+    for (const g of c.menu) for (const it of g.items) {
+      if (it.id !== itemId) continue;
+      hit = true;
+      if (date) {
+        it.stock = { ...(it.stock || {}) };
+        if (value === null) delete it.stock[date]; else it.stock[date] = value;
+        if (!Object.keys(it.stock).length) delete it.stock;
+      } else if (value) it.maxPerDay = value; else delete it.maxPerDay;
+    }
+    return hit;
+  };
+  const [live, draft] = await Promise.all([getContent().then(c => structuredClone(c)), getDraftContent()]);
+  const inLive = patch(live);
+  const inDraft = Boolean(draft) && patch(draft);
+  if (inLive) { live.updatedAt = new Date().toISOString(); await saveLiveContent(cleanContent(live)); }
+  if (inDraft) await saveDraftContent(cleanContent(draft));
+  return inLive || inDraft;
 }
 
 /* Photos */

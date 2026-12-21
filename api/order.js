@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { getHours, clean, readBody, listOrders } from './_store.js';
 import { getMenu, createOrder } from './_data.js';
-import { itemIdOf, priceLine, pickupSpots, spotWindow, upcomingDates, prettyDate, maxPerDay, pickupSlots, slotSettings, fmtTime } from '../public/assets/core.js';
+import { itemIdOf, priceLine, pickupSpots, spotWindow, upcomingDates, prettyDate, stockFor, pickupSlots, slotSettings, fmtTime } from '../public/assets/core.js';
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const makeId = () => 'GV-' + Array.from({ length: 5 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
@@ -40,7 +40,7 @@ export default async function handler(req, res) {
       const slots = pickupSlots(hours, spot, date);
       const used = await itemUsage(date);
       const left = {};
-      for (const g of (await getMenu())) for (const it of g.items) if (maxPerDay(it)) left[it.id] = Math.max(0, maxPerDay(it) - (used[it.id] || 0));
+      for (const g of (await getMenu())) for (const it of g.items) { const cap = stockFor(it, date); if (cap !== null) left[it.id] = Math.max(0, cap - (used[it.id] || 0)); }
       if (!max || !slots.length) return res.status(200).json({ slots, full: [], left });
       const counts = await slotCounts(date, spot);
       return res.status(200).json({ slots, full: slots.filter(t => (counts[t] || 0) >= max), left });
@@ -104,9 +104,10 @@ export default async function handler(req, res) {
     try {
       const used = await itemUsage(date);
       const want = {};
-      for (const i of items) { const w = want[i.itemId] || (want[i.itemId] = { name: i.itemName, cap: i.cap, qty: 0 }); w.qty += i.qty; }
+      const byId = new Map(menu.flatMap(g => g.items).map(it => [it.id, it]));
+      for (const i of items) { const w = want[i.itemId] || (want[i.itemId] = { name: i.itemName, cap: stockFor(byId.get(i.itemId), date), qty: 0 }); w.qty += i.qty; }
       for (const [id, w] of Object.entries(want)) {
-        if (!w.cap) continue;
+        if (w.cap === null) continue;
         const left = Math.max(0, w.cap - (used[id] || 0));
         if (w.qty > left) { errors.items = left ? `Only ${left} ${w.name} left for that day. Please lower the amount or choose another day.` : `${w.name} is all taken for that day. Please choose another day.`; break; }
       }
