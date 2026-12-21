@@ -2,7 +2,7 @@
 // Four tabs: Orders (by pickup day), Menu, Hours, Website (edited in the order the page reads).
 // Menu, hours and website edits save on their own to a draft. Preview shows the draft; Publish puts it live.
 // Sold out switches and order changes go live right away.
-import { DAY_NAMES, COPY_FIELDS, PHOTO_SLOTS, TZ, MAX_GOODS, slug, money, priceText, todayYMD, addDays, prettyDate, dayKey, fmtRange, upgradeContent } from './core.js';
+import { DAY_NAMES, COPY_FIELDS, PHOTO_SLOTS, TZ, MAX_GOODS, slug, money, priceText, todayYMD, addDays, prettyDate, dayKey, fmtRange, upgradeContent, SERVE, serveOptions, prepDays, slotSettings } from './core.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -125,10 +125,11 @@ const normMenu = menu => JSON.stringify((menu || []).map(g => ({
     n: it.name || '', s: it.sub || '', d: it.desc || '', o: it.one || '',
     z: (it.sizes || []).map(z => [z.label || 'Each', Number(z.price)]),
     f: (it.flavors || []).map(f => f.name),
-    p: it.photo ? it.photo.src : ''
+    p: it.photo ? it.photo.src : '',
+    a: prepDays(it), v: serveOptions(it).join()
   }))
 })));
-const normHours = h => (h ? JSON.stringify({ d: h.kitchen.days, m: (h.markets || []).map(({ id, ...m }) => m), n: h.notice || '' }) : '');
+const normHours = h => (h ? JSON.stringify({ d: h.kitchen.days, m: (h.markets || []).map(({ id, ...m }) => m), n: h.notice || '', t: slotSettings(h) }) : '');
 
 function changedAreas() {
   const out = [];
@@ -461,6 +462,73 @@ const sheetHead = (kicker, title) => `<header class="sh-head">
   <button type="button" class="icon-btn" data-close-sheet aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
 </header>`;
 
+/* ---------- New order alerts: a chime, a count in the tab title, and a desktop notice ---------- */
+const ALERTS = 'gv-alerts';
+const alerts = {
+  on() { try { return localStorage.getItem(ALERTS) === 'on'; } catch { return false; } },
+  set(v) { try { localStorage.setItem(ALERTS, v ? 'on' : 'off'); } catch {} },
+  ctx: null,
+  unread: 0,
+  baseTitle: document.title
+};
+function wakeAudio() {
+  if (!alerts.on()) return;
+  try {
+    alerts.ctx = alerts.ctx || new (window.AudioContext || window.webkitAudioContext)();
+    if (alerts.ctx.state === 'suspended') alerts.ctx.resume();
+  } catch {}
+}
+// Browsers only allow sound after a tap, so any tap on the page unlocks it.
+addEventListener('pointerdown', wakeAudio, { passive: true });
+function chime() {
+  const c = alerts.ctx;
+  if (!c || c.state !== 'running') return;
+  const t0 = c.currentTime + .02;
+  [[880, 0], [1318.5, .16]].forEach(([f, d]) => {
+    const o = c.createOscillator(); const g = c.createGain();
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t0 + d);
+    g.gain.linearRampToValueAtTime(.22, t0 + d + .015);
+    g.gain.exponentialRampToValueAtTime(.0001, t0 + d + .9);
+    o.connect(g).connect(c.destination); o.start(t0 + d); o.stop(t0 + d + 1);
+  });
+}
+function setTitle() { document.title = alerts.unread ? `(${alerts.unread}) New order \u00b7 ${alerts.baseTitle}` : alerts.baseTitle; }
+function clearUnread() { if (!document.hidden && alerts.unread) { alerts.unread = 0; setTitle(); } }
+addEventListener('focus', clearUnread);
+document.addEventListener('visibilitychange', clearUnread);
+function announceOrders(fresh) {
+  if (!fresh.length) return;
+  if (document.hidden || !document.hasFocus()) { alerts.unread += fresh.length; setTitle(); }
+  if (!alerts.on()) return;
+  chime();
+  if ('Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
+    const o = fresh[0];
+    const body = fresh.length > 1 ? `${fresh.length} new pickup orders.` : `${o.customer.name}, ${money(orderTotal(o))}, ${prettyDate(o.pickup.date, { weekday: 'short', month: 'short', day: 'numeric' })}${o.pickup.timeLabel ? ` at ${o.pickup.timeLabel}` : ''}`;
+    try {
+      const n = new Notification(fresh.length > 1 ? 'New orders' : 'New order', { body, tag: 'gv-order', icon: '/favicon-64.png' });
+      n.onclick = () => { focus(); n.close(); };
+    } catch {}
+  }
+}
+function alertLabel() { return alerts.on() ? 'Alerts on' : 'Turn on alerts'; }
+async function toggleAlerts(btn) {
+  if (alerts.on()) {
+    alerts.set(false);
+    toast('Order alerts are off on this device.');
+  } else {
+    alerts.set(true);
+    wakeAudio();
+    if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch {} }
+    chime();
+    const blocked = 'Notification' in window && Notification.permission === 'denied';
+    toast(blocked ? 'Chime is on. Pop up notices are blocked in this browser\u2019s settings.' : 'Alerts on. You\u2019ll hear a chime when an order comes in.');
+  }
+  btn.textContent = alertLabel();
+  btn.classList.toggle('is-on', alerts.on());
+  btn.setAttribute('aria-pressed', String(alerts.on()));
+}
+
 /* ---------- Orders ---------- */
 async function loadOrders(announce = false) {
   try {
@@ -469,6 +537,7 @@ async function loadOrders(announce = false) {
       const fresh = list.filter(o => !S.seen.has(o.id) && o.status === 'new');
       if (fresh.length === 1) toast(`New order from ${fresh[0].customer.name}.`);
       else if (fresh.length > 1) toast(`${fresh.length} new orders came in.`);
+      announceOrders(fresh);
     }
     S.orders = list;
     list.forEach(o => S.seen.add(o.id));
@@ -508,15 +577,15 @@ function actionsFor(o) {
 
 function ticket(o, { state = false } = {}) {
   const phone = String(o.customer.phone || '');
-  const where = [o.pickup.place, o.pickup.window].filter(Boolean).join(', ');
+  const where = o.pickup.timeLabel && !state ? o.pickup.place : [o.pickup.place, o.pickup.timeLabel || o.pickup.window].filter(Boolean).join(', ');
   return `<article class="tk s-${esc(o.status)}" style="--vtn: tk-${esc(o.id)}" data-order="${esc(o.id)}">
     <header class="tk-head">
       <h4>${esc(o.customer.name)}</h4>
-      ${state ? `<span class="tk-state s-${esc(o.status)}">${STATE[o.status] || 'To pack'}</span>` : `<span class="tk-code">${esc(o.id)}</span>`}
+      ${state ? `<span class="tk-state s-${esc(o.status)}">${STATE[o.status] || 'To pack'}</span>` : o.pickup.timeLabel ? `<span class="tk-time">${esc(o.pickup.timeLabel)}</span>` : `<span class="tk-code">${esc(o.id)}</span>`}
     </header>
     <p class="tk-sub"><a href="tel:${esc(phone.replace(/[^\d+]/g, ''))}">${esc(phone)}</a><span>${esc(where)}</span></p>
     <span class="tk-tear" aria-hidden="true"></span>
-    <ul class="tk-items">${(o.items || []).map(i => `<li><b>${i.qty}</b><span class="n">${esc(i.name)}${i.size ? ` <em>${esc(i.size.toLowerCase())}</em>` : ''}</span><span class="l" aria-hidden="true"></span><span class="p">${money(i.total)}</span></li>`).join('')}</ul>
+    <ul class="tk-items">${(o.items || []).map(i => `<li><b>${i.qty}</b><span class="n">${esc(i.name)}${i.size ? ` <em>${esc(i.size.toLowerCase())}</em>` : ''}${i.serve ? ` <em class="sv sv-${esc(i.serve)}">${esc(SERVE[i.serve] || i.serve)}</em>` : ''}</span><span class="l" aria-hidden="true"></span><span class="p">${money(i.total)}</span></li>`).join('')}</ul>
     ${o.notes ? `<p class="tk-note">${esc(o.notes)}</p>` : ''}
     <footer class="tk-foot">
       <p class="tk-total"><small>Pay at pickup</small><strong>${money(orderTotal(o))}</strong></p>
@@ -528,7 +597,7 @@ function ticket(o, { state = false } = {}) {
 function bakeList(list) {
   const counts = new Map();
   for (const o of list) for (const i of o.items || []) {
-    const k = `${i.name}${i.size ? `, ${i.size.toLowerCase()}` : ''}`;
+    const k = `${i.name}${i.size ? `, ${i.size.toLowerCase()}` : ''}${i.serve ? `, ${(SERVE[i.serve] || i.serve).toLowerCase()}` : ''}`;
     counts.set(k, (counts.get(k) || 0) + i.qty);
   }
   const total = [...counts.values()].reduce((a, b) => a + b, 0);
@@ -560,7 +629,7 @@ function dayView(d) {
     <div class="or-col">
       <div class="or-dayline"><h2>${esc(prettyDate(d, { weekday: 'long' }))} <em>${esc(prettyDate(d, { month: 'long', day: 'numeric' }))}</em></h2><p>${facts.map(esc).join('<i>\u00b7</i>')}</p></div>
       ${day.length ? GROUPS.map(([s, label]) => {
-        const g = day.filter(o => o.status === s);
+        const g = day.filter(o => o.status === s).sort((a, b) => String(a.pickup.time || '99').localeCompare(String(b.pickup.time || '99')));
         if (!g.length) return '';
         return `<section class="or-group g-${s}"><h3><i aria-hidden="true"></i>${label}<span>${g.length}</span></h3><div class="tk-grid">${g.map(o => ticket(o)).join('')}</div></section>`;
       }).join('') : `<div class="or-empty"><p>No pickups ${rel === 'Today' ? 'today' : rel === 'Tomorrow' ? 'tomorrow' : `on ${esc(rel)}`} yet.</p><small>When a customer orders on the website, it lands here right away.</small></div>`}
@@ -630,6 +699,7 @@ function renderOrders() {
     <h1 class="pg-title">Orders</h1>
     <div class="pg-actions">
       <label class="search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg><span class="sr-only">Find an order</span><input type="search" data-osearch value="${esc(S.query)}" placeholder="Find an order" autocomplete="off"></label>
+      <button type="button" class="btn text alert-btn${alerts.on() ? ' is-on' : ''}" data-alerts aria-pressed="${alerts.on()}">${alertLabel()}</button>
       <button type="button" class="btn soft" data-refresh-orders title="${S.checkedAt ? `Last checked ${clock(S.checkedAt)}` : ''}">Refresh</button>
     </div>
   </div>
@@ -654,6 +724,8 @@ function refreshOrderBody(kind = 'tickets') {
 }
 
 V('orders').addEventListener('click', async e => {
+  const al = e.target.closest('[data-alerts]');
+  if (al) return toggleAlerts(al);
   const t = e.target.closest('[data-day]');
   if (t) {
     if (S.day === t.dataset.day && !S.query) return;
@@ -727,7 +799,9 @@ const photoOrMark = (photo, name) => photo
   : `<span class="mark">${esc((name || '?').trim().charAt(0))}</span>`;
 
 function itemRow(it, gi, ii) {
-  const detail = it.flavors ? `${it.flavors.length} ${it.id === 'empanadas' ? 'fillings' : 'flavors'}` : (it.desc || '');
+  const sv = serveOptions(it);
+  const tags = [sv.length > 1 ? 'Hot or frozen' : sv[0] ? SERVE[sv[0]] + ' only' : '', prepDays(it) > 1 ? `${prepDays(it)} days notice` : ''].filter(Boolean);
+  const detail = [it.flavors ? `${it.flavors.length} ${it.id === 'empanadas' ? 'fillings' : 'flavors'}` : (it.desc || ''), ...tags].filter(Boolean).join(' \u00b7 ');
   return `<li class="mn-item${it.hidden ? ' off' : ''}" data-ii="${ii}">
     <button type="button" class="mn-open" data-item-edit aria-label="Edit ${esc(it.name)}">
       <span class="mn-ph">${photoOrMark(it.photo, it.name)}</span>
@@ -743,7 +817,7 @@ function renderMenu() {
   V('menu').innerHTML = `
   <div class="pg-head">
     <h1 class="pg-title">Menu</h1>
-    <div class="pg-actions"><button type="button" class="btn soft" data-add-section>New section</button></div>
+    <div class="pg-actions"><button type="button" class="btn text" data-menu-csv>Download menu</button><button type="button" class="btn soft" data-add-section>New section</button></div>
   </div>
   <p class="pg-lede">Tap any item to change it. Flip the switch when something sells out.</p>
   <div class="pg-cols">
@@ -791,6 +865,28 @@ async function setSoldOut(gi, ii, onMenu, input) {
   }
 }
 
+/* A plain spreadsheet of the menu, one row per size, for DoorDash or anywhere else that asks for one. */
+function menuCSV() {
+  const cell = v => { const t = String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const abs = src => (src ? new URL(src, location.origin).href : '');
+  const rows = [['Category', 'Item', 'Description', 'Size', 'Price', 'Choices', 'Hot or frozen', 'Days notice', 'Available', 'Photo']];
+  for (const g of S.content.menu) for (const it of g.items) for (const z of it.sizes) {
+    const sv = serveOptions(it);
+    rows.push([g.group, it.name, [it.sub, it.desc].filter(Boolean).join('. '), it.sizes.length > 1 ? z.label : '', Number(z.price).toFixed(2),
+      (it.flavors || []).map(f => f.name).join('; '), sv.map(x => SERVE[x]).join(' or '), prepDays(it), it.hidden ? 'No' : 'Yes', abs(it.photo && it.photo.src)]);
+  }
+  return '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n');
+}
+
+V('menu').addEventListener('click', e => {
+  if (!e.target.closest('[data-menu-csv]')) return;
+  const url = URL.createObjectURL(new Blob([menuCSV()], { type: 'text/csv;charset=utf-8' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: `grandma-veras-menu-${todayYMD()}.csv` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast('Menu downloaded. It opens in Excel or Google Sheets.');
+});
+
 V('menu').addEventListener('change', e => {
   const q = e.target.closest('[data-soldout]');
   if (!q) return;
@@ -825,6 +921,8 @@ function sheetPhotoHTML() {
     </div>`;
 }
 
+const serveValue = it => { const v = serveOptions(it); return v.length > 1 ? 'both' : v[0] || ''; };
+
 function openItemSheet(gi, ii) {
   const isNew = ii < 0;
   const g = S.content.menu[gi];
@@ -841,6 +939,11 @@ function openItemSheet(gi, ii) {
         <button type="button" class="add-line sm" data-add-price><span aria-hidden="true">+</span>Add a size</button>
       </div>
       <div class="f"><label class="lbl" for="i-flavors">Fillings or flavors <span>one per line, optional</span></label><textarea class="fld serif" id="i-flavors" name="flavors" rows="3" data-grow>${esc((it.flavors || []).map(f => f.name).join('\n'))}</textarea></div>
+      <div class="f grid2">
+        <label><span class="lbl">Order ahead</span><select class="fld" name="prepDays">${[1, 2, 3, 4, 5, 6, 7].map(n => `<option value="${n}"${prepDays(it) === n ? ' selected' : ''}>${n === 1 ? '1 day (the day before)' : `${n} days`}</option>`).join('')}</select></label>
+        <label><span class="lbl">Hot or frozen</span><select class="fld" name="serve">${[['', 'Not needed'], ['hot', 'Hot only'], ['frozen', 'Frozen only'], ['both', 'Customer picks']].map(([v, t]) => `<option value="${v}"${serveValue(it) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      </div>
+      <p class="hint tight">Order ahead blocks pickup days that are too soon. Hot or frozen asks the customer how they want it.</p>
       ${isNew ? '' : `<div class="f"><span class="lbl">Place on the menu</span>
         <div class="row-btns"><button type="button" class="btn soft sm" data-item-move="-1" ${ii === 0 ? 'disabled' : ''}>Move up</button><button type="button" class="btn soft sm" data-item-move="1" ${ii === g.items.length - 1 ? 'disabled' : ''}>Move down</button></div></div>`}
       <p class="ow-err" data-sheet-err></p>
@@ -905,6 +1008,13 @@ function renderHours() {
       </ul>
     </section>
     <section class="set-row">
+      <div class="set-label"><h2>Pickup times</h2><p>Customers pick a time inside your hours. Set a limit so you don't get too many orders at once.</p></div>
+      <div class="f grid2 slots">
+        <label><span class="lbl">Time choices every</span><select class="fld" data-slot="minutes">${[[0, 'No set times'], [15, '15 minutes'], [30, '30 minutes'], [60, 'Hour']].map(([v, t]) => `<option value="${v}"${slotSettings(h).minutes === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label><span class="lbl">Most orders per time</span><select class="fld" data-slot="max"${slotSettings(h).minutes ? '' : ' disabled'}>${[0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20].map(v => `<option value="${v}"${slotSettings(h).max === v ? ' selected' : ''}>${v ? v : 'No limit'}</option>`).join('')}</select></label>
+      </div>
+    </section>
+    <section class="set-row">
       <div class="set-label"><h2>Note for customers</h2><p>Shows with today's hours on the website, like a holiday closure. Leave it empty to hide it.</p></div>
       <div><textarea class="fld serif" data-notice rows="2" maxlength="240" data-grow placeholder="Closed December 24 to 26. Back on the 27th.">${esc(h.notice || '')}</textarea>
       <p class="count" data-notice-count>${(h.notice || '').length} / 240</p></div>
@@ -940,6 +1050,12 @@ V('hours').addEventListener('input', e => {
 });
 V('hours').addEventListener('change', e => {
   const t = e.target;
+  if (t.dataset.slot) {
+    S.hours.slots = { ...slotSettings(S.hours), [t.dataset.slot]: Number(t.value) };
+    const max = $('[data-slot="max"]', V('hours'));
+    if (max) max.disabled = !S.hours.slots.minutes;
+    return queue('hours');
+  }
   const row = t.closest('[data-day]');
   if (row && t.dataset.hd === 'open') {
     S.hours.kitchen.days[row.dataset.day].open = t.checked;
@@ -1072,6 +1188,10 @@ $('[data-sheet]').addEventListener('submit', e => {
     const item = { ...old, id, name, sub: f.elements.sub.value.trim(), desc: f.elements.desc.value.trim(), sizes: sizes.map(z => ({ ...z, price: Number(z.price) })) };
     if (item.photo && (!item.photo.alt || item.photo.alt === 'A photo of this item')) item.photo.alt = name;
     if (flavors.length) item.flavors = flavors; else delete item.flavors;
+    const pd = Number(f.elements.prepDays.value);
+    if (pd > 1) item.prepDays = pd; else delete item.prepDays;
+    const sv = f.elements.serve.value;
+    if (sv) item.serve = sv === 'both' ? ['hot', 'frozen'] : [sv]; else delete item.serve;
     if (ii >= 0) S.content.menu[gi].items[ii] = item; else S.content.menu[gi].items.push(item);
     queue('content', 200);
     closeSheet();
@@ -1310,11 +1430,16 @@ async function openDashboard() {
     requestAnimationFrame(() => requestAnimationFrame(() => app.classList.add('in')));
   }, reduced ? 0 : 240);
   // New website orders show up within about 15 seconds, and right away when he comes back to the tab.
+  // It keeps checking in a background tab too (browsers slow that to about once a minute), so alerts still come.
+  let busy = false;
   const poll = async () => {
-    if (document.hidden) return;
-    const before = JSON.stringify(S.orders.map(o => o.id + o.status));
-    await loadOrders(true);
-    if (JSON.stringify(S.orders.map(o => o.id + o.status)) !== before) refreshOrderBody('fade'); else renderChrome();
+    if (busy) return;
+    busy = true;
+    try {
+      const before = JSON.stringify(S.orders.map(o => o.id + o.status));
+      await loadOrders(true);
+      if (JSON.stringify(S.orders.map(o => o.id + o.status)) !== before) refreshOrderBody('fade'); else renderChrome();
+    } finally { busy = false; }
   };
   clearInterval(pollTimer);
   pollTimer = setInterval(poll, 15000);

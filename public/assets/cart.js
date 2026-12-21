@@ -1,5 +1,5 @@
 // Ordering straight from the menu sheets: add dishes, then check out in a side panel.
-import { MENU, priceLine, money, pickupSpots, upcomingDates, spotWindow, prettyDate } from './core.js';
+import { MENU, priceLine, money, pickupSpots, upcomingDates, spotWindow, prettyDate, pickupSlots, fmtTime, SERVE } from './core.js';
 import { loadHours } from './site.js';
 
 const STORE = 'gv-cart';
@@ -12,14 +12,17 @@ let cart = [];
 let hours = null;
 let opener = null;
 
-try { cart = JSON.parse(sessionStorage.getItem(STORE) || '[]').filter(l => priceLine(l.key, l.size, l.qty, menu)); } catch { cart = []; }
+const lineOf = l => priceLine(l.key, l.size, l.qty, menu, l.serve || '');
+try { cart = JSON.parse(sessionStorage.getItem(STORE) || '[]').filter(lineOf); } catch { cart = []; }
 const save = () => { try { sessionStorage.setItem(STORE, JSON.stringify(cart)); } catch {} };
-const priced = () => cart.map(l => priceLine(l.key, l.size, l.qty, menu)).filter(Boolean);
+const priced = () => cart.map(lineOf).filter(Boolean);
+// Days of notice the whole order needs: the longest of its items.
+const notice = () => priced().reduce((n, l) => Math.max(n, l.prepDays || 1), 1);
 
-function addToCart(key, size, qty = 1) {
-  const line = cart.find(l => l.key === key && l.size === size);
+function addToCart(key, size, qty = 1, serve = '') {
+  const line = cart.find(l => l.key === key && l.size === size && (l.serve || '') === serve);
   if (line) line.qty = Math.min(50, line.qty + qty);
-  else cart.push({ key, size, qty });
+  else cart.push(serve ? { key, size, qty, serve } : { key, size, qty });
   save();
   refresh();
 }
@@ -61,6 +64,12 @@ document.body.insertAdjacentHTML('beforeend', `
         <div class="dates" data-dates></div>
         <p class="err" data-err="date"></p>
       </fieldset>
+      <fieldset data-time-set hidden>
+        <legend>What time?</legend>
+        <p class="hint">Pick when you'll come by. We'll have it ready.</p>
+        <div class="times" data-times></div>
+        <p class="err" data-err="time"></p>
+      </fieldset>
       <fieldset>
         <legend>Your details</legend>
         <div class="field"><label for="c-name">Name for the order</label><input id="c-name" name="name" autocomplete="name" required><p class="err" data-err="name"></p></div>
@@ -100,17 +109,19 @@ function refresh() {
   const list = $('[data-cart-lines]');
   if (list) {
     list.innerHTML = cart.length ? cart.map((l, i) => {
-      const p = priceLine(l.key, l.size, l.qty, menu);
+      const p = lineOf(l);
       if (!p) return '';
       return `<li>
-        <span class="cl-name">${esc(p.name)}${p.size ? ` <small>${esc(p.size)}</small>` : ''}</span>
+        <span class="cl-name">${esc(p.name)}${p.size ? ` <small>${esc(p.size)}</small>` : ''}${p.serve ? ` <small>${esc(SERVE[p.serve].toLowerCase())}</small>` : ''}</span>
         <span class="stepper small"><button type="button" data-line="${i}" data-d="-1" aria-label="One less">\u2212</button><output>${p.qty}</output><button type="button" data-line="${i}" data-d="1" aria-label="One more">+</button></span>
         <span class="cl-total">${money(p.total)}</span>
       </li>`;
     }).join('') : '<li class="empty">Nothing yet. Tap + on the menu to add something.</li>';
     $('[data-cart-total]').innerHTML = count ? `<span>Estimated total</span><span>${money(total)}</span>` : '';
   }
+  if (hours && lastNotice !== notice()) { lastNotice = notice(); renderDates(); }
 }
+let lastNotice = 1;
 
 function renderSpots() {
   const box = $('[data-spots]');
@@ -126,13 +137,42 @@ function renderSpots() {
 function renderDates() {
   const spotId = form.elements.spot && form.elements.spot.value;
   const box = $('[data-dates]');
-  if (!spotId) { box.innerHTML = ''; return; }
-  const dates = upcomingDates(hours, spotId, spotId === 'kitchen' ? 10 : 6);
-  $('[data-dates-hint]').textContent = dates.length ? 'The next days you can pick up there.' : 'No pickup days coming up there. Please call us.';
+  if (!spotId) { box.innerHTML = ''; renderTimes(); return; }
+  const keep = form.elements.date && form.elements.date.value;
+  const n = notice();
+  const dates = upcomingDates(hours, spotId, spotId === 'kitchen' ? 10 : 6, 42, new Date(), n);
+  $('[data-dates-hint]').textContent = !dates.length ? 'No pickup days coming up there. Please call us.'
+    : n > 1 ? `Something in your order needs ${n} days' notice, so these are the earliest days.` : 'The next days you can pick up there.';
   box.innerHTML = dates.map(d => `<label class="choice">
-    <input type="radio" name="date" value="${d}">
+    <input type="radio" name="date" value="${d}"${d === keep ? ' checked' : ''}>
     <span><strong>${esc(prettyDate(d, { weekday: 'short', month: 'short', day: 'numeric' }))}</strong><small>${esc(spotWindow(hours, spotId, d))}</small></span>
   </label>`).join('');
+  renderTimes();
+}
+
+// Time slots for the chosen day, with full ones greyed out.
+let timesReq = 0;
+async function renderTimes() {
+  const set = $('[data-time-set]');
+  const box = $('[data-times]');
+  const spotId = form.elements.spot && form.elements.spot.value;
+  const date = form.elements.date && form.elements.date.value;
+  const slots = spotId && date ? pickupSlots(hours, spotId, date) : [];
+  set.hidden = !slots.length;
+  if (!slots.length) { box.innerHTML = ''; return; }
+  const keep = form.elements.time && form.elements.time.value;
+  const draw = (full = []) => {
+    box.innerHTML = slots.map(t => `<label class="time${full.includes(t) ? ' full' : ''}">
+      <input type="radio" name="time" value="${t}"${t === keep && !full.includes(t) ? ' checked' : ''}${full.includes(t) ? ' disabled' : ''}>
+      <span>${esc(fmtTime(t))}${full.includes(t) ? '<small>Full</small>' : ''}</span>
+    </label>`).join('');
+  };
+  draw();
+  const mine = ++timesReq;
+  try {
+    const r = await fetch(`/api/order?date=${encodeURIComponent(date)}&spot=${encodeURIComponent(spotId)}`, { cache: 'no-store' });
+    if (r.ok && mine === timesReq) { const data = await r.json(); if (data.full && data.full.length) draw(data.full); }
+  } catch {}
 }
 
 function openCart(from) {
@@ -190,12 +230,16 @@ document.addEventListener('click', e => {
     const err = picker.querySelector('.picker-err');
     const flavor = picker.querySelector(`input[name="f-${id}"]:checked`);
     const size = picker.querySelector(`input[name="s-${id}"]:checked`);
+    const serve = picker.querySelector(`input[name="v-${id}"]:checked`);
+    const needServe = Boolean(picker.querySelector(`input[name="v-${id}"]`));
     if (item.flavors && !flavor) { err.textContent = id === 'empanadas' ? 'Pick a filling first.' : 'Pick a flavor first.'; return; }
+    if (needServe && !serve) { err.textContent = 'Pick hot or frozen first.'; return; }
     err.textContent = '';
     const qty = Number.parseInt(picker.querySelector('.qty').value, 10) || 1;
-    addToCart(item.flavors ? `${id}.${flavor.value}` : id, size ? size.value : item.sizes[0].id, qty);
+    addToCart(item.flavors ? `${id}.${flavor.value}` : id, size ? size.value : item.sizes[0].id, qty, serve ? serve.value : '');
     picker.querySelector('.qty').value = 1;
     if (flavor) flavor.checked = false;
+    if (serve) serve.checked = false;
     picker.hidden = true;
     const plusBtn = document.querySelector(`[data-add="${id}"]`);
     if (plusBtn) { plusBtn.setAttribute('aria-expanded', 'false'); plusBtn.focus({ preventScroll: true }); }
@@ -218,7 +262,8 @@ document.addEventListener('keydown', e => {
 
 form.addEventListener('input', e => {
   if (e.target.name === 'spot') { renderDates(); setErr('spot'); }
-  if (e.target.name === 'date') setErr('date');
+  if (e.target.name === 'date') { setErr('date'); renderTimes(); }
+  if (e.target.name === 'time') setErr('time');
   if (e.target.name === 'name') setErr('name');
   if (e.target.name === 'phone') setErr('phone');
 });
@@ -231,11 +276,12 @@ form.addEventListener('submit', async e => {
     return;
   }
   e.preventDefault();
-  ['spot', 'date', 'name', 'phone', 'form'].forEach(k => setErr(k));
+  ['spot', 'date', 'time', 'name', 'phone', 'form'].forEach(k => setErr(k));
   const payload = {
-    items: cart.map(l => ({ key: l.key, size: l.size, qty: l.qty })),
+    items: cart.map(l => ({ key: l.key, size: l.size, qty: l.qty, serve: l.serve || '' })),
     spot: form.elements.spot ? form.elements.spot.value : '',
     date: form.elements.date ? form.elements.date.value : '',
+    time: form.elements.time ? form.elements.time.value : '',
     name: form.elements.name.value,
     phone: form.elements.phone.value,
     notes: form.elements.notes.value,
@@ -245,6 +291,7 @@ form.addEventListener('submit', async e => {
   if (!payload.items.length) local.form = 'Add something from the menu first.';
   if (!payload.spot) local.spot = 'Choose where to pick up.';
   else if (!payload.date) local.date = 'Choose a pickup day.';
+  else if (!$('[data-time-set]').hidden && !payload.time) local.time = 'Choose a pickup time.';
   if (payload.name.trim().length < 2) local.name = 'Add the name for the order.';
   const digits = payload.phone.replace(/\D/g, '');
   if (digits.length < 10 || digits.length > 11) local.phone = 'Add a phone number we can call or text.';
@@ -262,7 +309,7 @@ form.addEventListener('submit', async e => {
     const data = await r.json().catch(() => ({}));
     if (!r.ok) {
       if (data.fields) Object.entries(data.fields).forEach(([k, v]) => setErr(k, v));
-      setErr('form', data.error || 'Something went wrong. Please call 240-994-6434.');
+      setErr('form', (data.fields && data.fields.items) || data.error || 'Something went wrong. Please call 240-994-6434.');
       return;
     }
     showConfirmation(data);
@@ -293,12 +340,12 @@ function showConfirmation(o) {
       <p class="ticket-no">${esc(o.id)}</p>
       <svg class="orn" viewBox="0 0 120 12" aria-hidden="true"><path d="M0 6h50M70 6h50" stroke="currentColor" stroke-width=".8"/><path d="M60 1l8 5-8 5-8-5z" fill="none" stroke="currentColor" stroke-width="1"/><circle cx="60" cy="6" r="2.2" fill="currentColor"/></svg>
       <ul class="ticket-rows">
-        ${row('When', `${esc(prettyDate(o.pickup.date, { weekday: 'long', month: 'short', day: 'numeric' }))}, ${esc(o.pickup.window)}`)}
+        ${row('When', `${esc(prettyDate(o.pickup.date, { weekday: 'long', month: 'short', day: 'numeric' }))}, ${esc(o.pickup.timeLabel || o.pickup.window)}`)}
         ${row('Where', esc(o.pickup.place))}
       </ul>
       <p class="ticket-addr">${esc(o.pickup.address)}</p>
       <ul class="ticket-rows ticket-items">
-        ${o.items.map(i => row(`${i.qty} \u00d7 ${esc(i.name)}${i.size ? ` <i>${esc(i.size.toLowerCase())}</i>` : ''}`, money(i.total))).join('')}
+        ${o.items.map(i => row(`${i.qty} \u00d7 ${esc(i.name)}${i.size ? ` <i>${esc(i.size.toLowerCase())}</i>` : ''}${i.serve ? ` <i>${esc(SERVE[i.serve].toLowerCase())}</i>` : ''}`, money(i.total))).join('')}
         ${row('To pay at pickup', money(o.total), 'ticket-total')}
       </ul>
       <p class="ticket-note">Show this ticket or just give your name, ${first}. Nothing has been charged.</p>
@@ -317,7 +364,7 @@ function showConfirmation(o) {
 document.addEventListener('gv:content', e => {
   menu = e.detail.menu || MENU;
   indexItems();
-  cart = cart.filter(l => priceLine(l.key, l.size, l.qty, menu));
+  cart = cart.filter(lineOf);
   save();
   refresh();
 });

@@ -25,3 +25,11 @@ See `api/_square.js`. Nothing connects to Square today. If it happens:
 - Not yet confirmed: how new online orders alert him inside Square, and whether photos and sold out switches sync cleanly.
 
 Environment variables on Vercel: `OWNER_PASSWORD`, `BLOB_READ_WRITE_TOKEN`. Optional later: `MENU_SOURCE=square`.
+
+## Ordering rules (Dec 2026)
+
+- **Order ahead**: each menu item has "Order ahead" (1 to 7 days). The website only offers pickup days far enough out for the item that needs the most notice, and `/api/order` checks it again.
+- **Pickup times**: Hours has "Time choices every" (none, 15, 30 or 60 minutes) and "Most orders per time". Customers pick a time; full times are greyed out (`GET /api/order?date=&spot=`) and the server re-checks the limit. Default is 30 minutes, no limit.
+- **Hot or frozen**: each item can be "Not needed", "Hot only", "Frozen only" or "Customer picks". The choice shows on the customer's ticket, the owner's ticket and the To bake list.
+- **Alerts**: "Turn on alerts" on the Orders tab plays a chime and shows a desktop notice for new orders on that device. The tab title shows a count while he is away. Email or text alerts would need a mail or SMS provider, not set up.
+- **Download menu**: Menu tab, one row per size. A general spreadsheet, not DoorDash's official import template.

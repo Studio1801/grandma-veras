@@ -1,5 +1,5 @@
 import { getHours, getDraftHours, saveDraftHours, draftStatus, checkPassword, requireOwner, clean, readBody } from './_store.js';
-import { DAYS, isValidHours } from '../public/assets/core.js';
+import { DAYS, isValidHours, slotSettings } from '../public/assets/core.js';
 
 // GET: live hours. GET ?draft=1 (owner): draft or live, plus draft status. POST (owner): save to the draft.
 export default async function handler(req, res) {
@@ -29,6 +29,7 @@ export default async function handler(req, res) {
       },
       markets: [],
       notice: clean(body.notice, 240),
+      slots: slotSettings(body),
       updatedAt: new Date().toISOString()
     };
     for (const k of DAYS) {

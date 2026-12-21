@@ -621,3 +621,15 @@ html.cart-open { overflow: hidden; }
   .btn, .dish-add, .chip span, .stepper button, .order-bar, .drawer, .drawer-close, .nav a { transition: none !important; }
   .dish-add.bump, .picker:not([hidden]), .chip input:checked + span, .order-bar:not([hidden]), .drawer.is-open .drawer-inner > *, .dish-count { animation: none !important; }
 }
+
+/* Pickup times and item notes */
+.dish-meta { margin: 4px 0 0; font-size: .86rem; color: var(--ink-soft); font-style: italic; }
+.times { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.time { position: relative; cursor: pointer; }
+.time input { position: absolute; opacity: 0; pointer-events: none; }
+.time span { display: grid; place-items: center; min-height: 46px; padding: 6px 8px; border-radius: 10px; background: var(--flour); font-variant-numeric: tabular-nums; transition: background .15s ease, color .15s ease, transform .18s cubic-bezier(.3,1.4,.5,1); }
+.time small { display: block; font-size: .74rem; opacity: .8; }
+.time input:checked + span { background: var(--bottle, #2f4b3c); color: #fff; transform: scale(1.03); }
+.time input:focus-visible + span { outline: 2px solid var(--wheat, #d9a441); outline-offset: 2px; }
+.time.full { cursor: not-allowed; }
+.time.full span { opacity: .45; text-decoration: line-through; }

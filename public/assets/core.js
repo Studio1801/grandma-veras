@@ -10,6 +10,7 @@ export const DAY_NAMES = {
 };
 
 export const DEFAULT_HOURS = {
+  slots: { minutes: 30, max: 0 },
   kitchen: {
     name: 'Our kitchen',
     address: '416 N Stonestreet Ave, Rockville, MD 20850',
@@ -148,14 +149,28 @@ export function orderLines(menu = MENU) {
   return out;
 }
 
-export function priceLine(key, sizeId, qty, menu = MENU) {
+// How an item can be picked up: hot and ready, frozen to heat at home, or either.
+export const SERVE = { hot: 'Hot', frozen: 'Frozen' };
+export const SERVE_LONG = { hot: 'Hot, ready to eat', frozen: 'Frozen, to heat at home' };
+export const serveOptions = item => (Array.isArray(item && item.serve) ? item.serve.filter(s => SERVE[s]) : []);
+// Days of notice an item needs. 1 means order by the day before, the standard.
+export const prepDays = item => Math.min(7, Math.max(1, Number.parseInt(item && item.prepDays, 10) || 1));
+
+export function priceLine(key, sizeId, qty, menu = MENU, serve = '') {
   const line = orderLines(menu).find(l => l.key === key);
   if (!line) return null;
   const size = line.sizes.find(s => s.id === sizeId) || (line.sizes.length === 1 ? line.sizes[0] : null);
   const n = Number.parseInt(qty, 10);
   if (!size || !(n > 0 && n <= 50)) return null;
+  const opts = serveOptions(line.item);
+  let how = '';
+  if (opts.length === 1) how = opts[0];
+  else if (opts.length > 1) { if (!opts.includes(serve)) return null; how = serve; }
   const label = line.flavor ? `${line.name}, ${line.flavor}` : line.name;
-  return { key, name: label, size: line.sizes.length > 1 ? size.label : '', qty: n, price: size.price, total: size.price * n };
+  const out = { key, name: label, size: line.sizes.length > 1 ? size.label : '', qty: n, price: size.price, total: size.price * n };
+  if (how) out.serve = how;
+  out.prepDays = prepDays(line.item);
+  return out;
 }
 
 export function fmtTime(hhmm) {
@@ -214,14 +229,44 @@ export function spotWindow(data, spotId, ymd) {
   return m && m.day === dayKey(ymd) ? fmtRange(m.from, m.to) : null;
 }
 
-// Next pickup dates for a spot, starting tomorrow (one day notice).
-export function upcomingDates(data, spotId, count = 8, horizon = 42, now = new Date()) {
+// Next pickup dates for a spot. Starts tomorrow (one day notice), or later if an item needs more notice.
+export function upcomingDates(data, spotId, count = 8, horizon = 42, now = new Date(), minDays = 1) {
   const out = [];
   const today = todayYMD(now);
-  for (let i = 1; i <= horizon && out.length < count; i++) {
+  for (let i = Math.max(1, minDays); i <= horizon && out.length < count; i++) {
     const ymd = addDays(today, i);
     if (spotWindow(data, spotId, ymd)) out.push(ymd);
   }
+  return out;
+}
+
+// Pickup time slots. minutes 0 means customers just get the whole window.
+export function slotSettings(data) {
+  const sl = (data && data.slots) || {};
+  const minutes = [0, 15, 30, 60].includes(Number(sl.minutes)) ? Number(sl.minutes) : 30;
+  const max = Math.min(20, Math.max(0, Number.parseInt(sl.max, 10) || 0));
+  return { minutes, max };
+}
+
+function windowTimes(data, spotId, ymd) {
+  if (spotId === 'kitchen') {
+    const d = data.kitchen.days[dayKey(ymd)];
+    return d && d.open ? [d.from, d.to] : null;
+  }
+  const m = data.markets.find(x => x.id === spotId);
+  return m && m.day === dayKey(ymd) ? [m.from, m.to] : null;
+}
+
+const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const toHHMM = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+
+// The start times a customer can pick on that day, like 09:00, 09:30, ... up to the last slot before closing.
+export function pickupSlots(data, spotId, ymd) {
+  const { minutes } = slotSettings(data);
+  const w = windowTimes(data, spotId, ymd);
+  if (!minutes || !w) return [];
+  const out = [];
+  for (let t = toMin(w[0]); t + minutes <= toMin(w[1]); t += minutes) out.push(toHHMM(t));
   return out;
 }
 
@@ -378,6 +423,10 @@ export function cleanContent(input) {
       }
       if (flavors.length) item.flavors = flavors;
       if (it.hidden) item.hidden = true;
+      const pd = Number.parseInt(it.prepDays, 10);
+      if (pd > 1 && pd <= 7) item.prepDays = pd;
+      const serve = Array.isArray(it.serve) ? ['hot', 'frozen'].filter(x => it.serve.includes(x)) : [];
+      if (serve.length) item.serve = serve;
       if (it.photo && okSrc(it.photo.src)) item.photo = { src: it.photo.src, alt: str(it.photo.alt, 200) || name };
       group.items.push(item);
     }
