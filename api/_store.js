@@ -127,6 +127,29 @@ export async function setStock(itemId, date, value) {
   return inLive || inDraft;
 }
 
+// Pickup hours for one item, live right away. date: set or clear one day; no date: the every-day hours. win null clears.
+export async function setItemTimes(itemId, date, win) {
+  const patch = c => {
+    let hit = false;
+    for (const g of c.menu) for (const it of g.items) {
+      if (it.id !== itemId) continue;
+      hit = true;
+      if (date) {
+        it.windows = { ...(it.windows || {}) };
+        if (win) it.windows[date] = win; else delete it.windows[date];
+        if (!Object.keys(it.windows).length) delete it.windows;
+      } else if (win) it.window = win; else delete it.window;
+    }
+    return hit;
+  };
+  const [live, draft] = await Promise.all([getContent().then(c => structuredClone(c)), getDraftContent()]);
+  const inLive = patch(live);
+  const inDraft = Boolean(draft) && patch(draft);
+  if (inLive) { live.updatedAt = new Date().toISOString(); await saveLiveContent(cleanContent(live)); }
+  if (inDraft) await saveDraftContent(cleanContent(draft));
+  return inLive || inDraft;
+}
+
 /* Photos */
 export async function savePhoto(pathname, buffer, contentType) {
   if (!hasBlob()) { memory.photos.set(pathname, { buffer, contentType }); return pathname; }

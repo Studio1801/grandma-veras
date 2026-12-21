@@ -1,5 +1,5 @@
 // Shared HTML for the parts Nathaniel can edit. Used by the build and by the live page.
-import { money, priceText, serveOptions, prepDays, SERVE_LONG } from './core.js';
+import { money, priceText, serveOptions, prepDays, SERVE_LONG, fmtRange } from './core.js';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 export const ORNAMENT = `<svg class="orn" viewBox="0 0 120 12" aria-hidden="true"><path d="M0 6h50M70 6h50" stroke="currentColor" stroke-width=".8"/><path d="M60 1l8 5-8 5-8-5z" fill="none" stroke="currentColor" stroke-width="1"/><circle cx="60" cy="6" r="2.2" fill="currentColor"/></svg>`;
@@ -12,6 +12,8 @@ const dishMeta = i => {
   else if (sv[0] === 'frozen') bits.push('Sold frozen');
   else if (sv[0] === 'hot') bits.push('Served hot');
   if (prepDays(i) > 1) bits.push(`Order ${prepDays(i)} days ahead`);
+  else if (prepDays(i) === 0) bits.push('Same day pickup');
+  if (i.window && i.window.from && i.window.to) bits.push(`Pickup ${fmtRange(i.window.from, i.window.to)}`);
   return bits.length ? `<p class="dish-meta">${bits.map(esc).join(' <span aria-hidden="true">\u00b7</span> ')}</p>` : '';
 };
 

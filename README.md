@@ -35,3 +35,4 @@ Environment variables on Vercel: `OWNER_PASSWORD`, `BLOB_READ_WRITE_TOKEN`. Opti
 - **Download menu**: Menu tab, one row per size. A general spreadsheet, not DoorDash's official import template.
 - **Most per day**: each item can have a daily limit. `/api/order` adds up what is already promised for that pickup day (cancelled orders don't count) and refuses orders over it. The cart warns before checkout.
 - **Daily stock calendar**: Menu tab, the number beside each item opens it. Every-day number plus single days on a month calendar (own number, or none). Saved live right away through `op: 'stock'`, like sold out.
+- **Same day and item pickup hours**: Order ahead can be Same day (pickup at least 60 minutes out). Each item can have every-day pickup hours and per-date hours (`window`, `windows`), set on the stock calendar and saved live with `op: 'times'`. The customer's days and times are narrowed to fit every item in the cart.

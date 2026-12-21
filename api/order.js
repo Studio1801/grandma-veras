@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { getHours, clean, readBody, listOrders } from './_store.js';
 import { getMenu, createOrder } from './_data.js';
-import { itemIdOf, priceLine, pickupSpots, spotWindow, upcomingDates, prettyDate, stockFor, pickupSlots, slotSettings, fmtTime } from '../public/assets/core.js';
+import { itemIdOf, priceLine, pickupSpots, spotWindow, upcomingDates, prettyDate, stockFor, pickupSlots, slotSettings, fmtTime, pickupRange, rangeLabel } from '../public/assets/core.js';
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const makeId = () => 'GV-' + Array.from({ length: 5 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
@@ -93,10 +93,12 @@ export default async function handler(req, res) {
 
   const spot = pickupSpots(hours).find(s => s.id === body.spot);
   const date = clean(body.date, 10);
-  const notice = items.reduce((n, i) => Math.max(n, i.prepDays || 1), 1);
+  const notice = items.length ? items.reduce((n, i) => Math.max(n, i.prepDays ?? 1), 0) : 1;
+  const byId = new Map(menu.flatMap(g => g.items).map(it => [it.id, it]));
+  const cartItems = [...new Set(items.map(i => i.itemId))].map(id => byId.get(id)).filter(Boolean);
   if (!spot) errors.spot = 'Choose where to pick up.';
-  else if (!upcomingDates(hours, spot.id, 60, 60, new Date(), notice).includes(date)) {
-    errors.date = notice > 1 ? `Something in your order needs ${notice} days' notice. Choose a later day.` : 'Choose one of the listed pickup days.';
+  else if (!upcomingDates(hours, spot.id, 60, 60, new Date(), notice, cartItems).includes(date)) {
+    errors.date = notice > 1 ? `Something in your order needs ${notice} days' notice. Choose a later day.` : 'That day is not available for your order anymore. Please choose another.';
   }
 
   // Daily limits per item.
@@ -104,7 +106,6 @@ export default async function handler(req, res) {
     try {
       const used = await itemUsage(date);
       const want = {};
-      const byId = new Map(menu.flatMap(g => g.items).map(it => [it.id, it]));
       for (const i of items) { const w = want[i.itemId] || (want[i.itemId] = { name: i.itemName, cap: stockFor(byId.get(i.itemId), date), qty: 0 }); w.qty += i.qty; }
       for (const [id, w] of Object.entries(want)) {
         if (w.cap === null) continue;
@@ -117,7 +118,7 @@ export default async function handler(req, res) {
   // Pickup time, when the bakery has time slots switched on.
   let time = '';
   if (spot && !errors.date) {
-    const slots = pickupSlots(hours, spot.id, date);
+    const slots = pickupSlots(hours, spot.id, date, cartItems);
     if (slots.length) {
       time = clean(body.time, 5);
       if (!slots.includes(time)) errors.time = 'Choose a pickup time.';
@@ -147,7 +148,7 @@ export default async function handler(req, res) {
       address: spot.market ? spot.market.address : hours.kitchen.address,
       date,
       dateLabel: prettyDate(date),
-      window: spotWindow(hours, spot.id, date),
+      window: rangeLabel(pickupRange(hours, spot.id, date, cartItems)) || spotWindow(hours, spot.id, date),
       ...(time ? { time, timeLabel: fmtTime(time) } : {})
     },
     items,

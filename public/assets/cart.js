@@ -1,5 +1,5 @@
 // Ordering straight from the menu sheets: add dishes, then check out in a side panel.
-import { MENU, priceLine, money, pickupSpots, upcomingDates, spotWindow, prettyDate, pickupSlots, fmtTime, SERVE } from './core.js';
+import { MENU, priceLine, money, pickupSpots, upcomingDates, spotWindow, prettyDate, pickupSlots, fmtTime, SERVE, pickupRange, rangeLabel, todayYMD } from './core.js';
 import { loadHours } from './site.js';
 
 const STORE = 'gv-cart';
@@ -17,7 +17,10 @@ try { cart = JSON.parse(sessionStorage.getItem(STORE) || '[]').filter(lineOf); }
 const save = () => { try { sessionStorage.setItem(STORE, JSON.stringify(cart)); } catch {} };
 const priced = () => cart.map(lineOf).filter(Boolean);
 // Days of notice the whole order needs: the longest of its items.
-const notice = () => priced().reduce((n, l) => Math.max(n, l.prepDays || 1), 1);
+const notice = () => { const p = priced(); return p.length ? p.reduce((n, l) => Math.max(n, l.prepDays ?? 1), 0) : 1; };
+// The menu items in the cart, for their own pickup hours.
+const cartItems = () => [...new Set(priced().map(l => l.itemId))].map(id => ITEMS[id]).filter(Boolean);
+const windowKey = () => JSON.stringify(cartItems().map(i => [i.window, i.windows]));
 
 function addToCart(key, size, qty = 1, serve = '') {
   const line = cart.find(l => l.key === key && l.size === size && (l.serve || '') === serve);
@@ -119,10 +122,11 @@ function refresh() {
     }).join('') : '<li class="empty">Nothing yet. Tap + on the menu to add something.</li>';
     $('[data-cart-total]').innerHTML = count ? `<span>Estimated total</span><span>${money(total)}</span>` : '';
   }
-  if (hours && lastNotice !== notice()) { lastNotice = notice(); renderDates(); }
+  if (hours && (lastNotice !== notice() || lastWin !== windowKey())) { lastNotice = notice(); lastWin = windowKey(); renderDates(); }
   if (typeof checkLeft === 'function' && form.elements.date && form.elements.date.value) checkLeft();
 }
 let lastNotice = 1;
+let lastWin = '[]';
 
 function renderSpots() {
   const box = $('[data-spots]');
@@ -141,12 +145,13 @@ function renderDates() {
   if (!spotId) { box.innerHTML = ''; renderTimes(); return; }
   const keep = form.elements.date && form.elements.date.value;
   const n = notice();
-  const dates = upcomingDates(hours, spotId, spotId === 'kitchen' ? 10 : 6, 42, new Date(), n);
+  const its = cartItems();
+  const dates = upcomingDates(hours, spotId, spotId === 'kitchen' ? 10 : 6, 42, new Date(), n, its);
   $('[data-dates-hint]').textContent = !dates.length ? 'No pickup days coming up there. Please call us.'
     : n > 1 ? `Something in your order needs ${n} days' notice, so these are the earliest days.` : 'The next days you can pick up there.';
   box.innerHTML = dates.map(d => `<label class="choice">
     <input type="radio" name="date" value="${d}"${d === keep ? ' checked' : ''}>
-    <span><strong>${esc(prettyDate(d, { weekday: 'short', month: 'short', day: 'numeric' }))}</strong><small>${esc(spotWindow(hours, spotId, d))}</small></span>
+    <span><strong>${d === todayYMD() ? 'Today' : esc(prettyDate(d, { weekday: 'short', month: 'short', day: 'numeric' }))}</strong><small>${esc(rangeLabel(pickupRange(hours, spotId, d, its)) || spotWindow(hours, spotId, d))}</small></span>
   </label>`).join('');
   renderTimes();
 }
@@ -184,7 +189,7 @@ async function renderTimes() {
   const box = $('[data-times]');
   const spotId = form.elements.spot && form.elements.spot.value;
   const date = form.elements.date && form.elements.date.value;
-  const slots = spotId && date ? pickupSlots(hours, spotId, date) : [];
+  const slots = spotId && date ? pickupSlots(hours, spotId, date, cartItems()) : [];
   set.hidden = !slots.length;
   if (!slots.length) { box.innerHTML = ''; loadLeft(); return; }
   const keep = form.elements.time && form.elements.time.value;

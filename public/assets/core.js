@@ -163,7 +163,19 @@ export function stockFor(item, ymd) {
   return maxPerDay(item) || null;
 }
 export const itemIdOf = key => String(key).split('.')[0];
-export const prepDays = item => Math.min(7, Math.max(1, Number.parseInt(item && item.prepDays, 10) || 1));
+// 0 means same day, 1 means order by the day before (the standard).
+export const prepDays = item => {
+  const n = Number.parseInt(item && item.prepDays, 10);
+  return n === 0 ? 0 : Math.min(7, Math.max(1, n || 1));
+};
+// Same-day orders need this much time before pickup.
+export const SAME_DAY_LEAD = 60;
+// The hours an item can be picked up on a day: its own hours for that date, else its every-day hours. null means all opening hours.
+export function itemWindow(item, ymd) {
+  const own = item && item.windows && item.windows[ymd];
+  const w = own || (item && item.window);
+  return w && w.from && w.to ? [w.from, w.to] : null;
+}
 
 export function priceLine(key, sizeId, qty, menu = MENU, serve = '') {
   const line = orderLines(menu).find(l => l.key === key);
@@ -241,12 +253,12 @@ export function spotWindow(data, spotId, ymd) {
 }
 
 // Next pickup dates for a spot. Starts tomorrow (one day notice), or later if an item needs more notice.
-export function upcomingDates(data, spotId, count = 8, horizon = 42, now = new Date(), minDays = 1) {
+export function upcomingDates(data, spotId, count = 8, horizon = 42, now = new Date(), minDays = 1, items = []) {
   const out = [];
   const today = todayYMD(now);
-  for (let i = Math.max(1, minDays); i <= horizon && out.length < count; i++) {
+  for (let i = Math.max(0, minDays); i <= horizon && out.length < count; i++) {
     const ymd = addDays(today, i);
-    if (spotWindow(data, spotId, ymd)) out.push(ymd);
+    if (pickupRange(data, spotId, ymd, items, now)) out.push(ymd);
   }
   return out;
 }
@@ -271,13 +283,31 @@ function windowTimes(data, spotId, ymd) {
 const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const toHHMM = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 
-// The start times a customer can pick on that day, like 09:00, 09:30, ... up to the last slot before closing.
-export function pickupSlots(data, spotId, ymd) {
+function nowMinutes(now = new Date()) {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+  const g = t => Number(p.find(x => x.type === t).value);
+  return g('hour') * 60 + g('minute');
+}
+
+// When pickup is possible that day: the spot's hours, narrowed by any item's own hours, and for today, from an hour from now.
+export function pickupRange(data, spotId, ymd, items = [], now = new Date()) {
+  const w = windowTimes(data, spotId, ymd);
+  if (!w) return null;
+  let a = toMin(w[0]); let b = toMin(w[1]);
+  for (const it of items) { const r = itemWindow(it, ymd); if (r) { a = Math.max(a, toMin(r[0])); b = Math.min(b, toMin(r[1])); } }
+  if (ymd === todayYMD(now)) a = Math.max(a, Math.ceil((nowMinutes(now) + SAME_DAY_LEAD) / 15) * 15);
+  return b > a ? [toHHMM(a), toHHMM(b)] : null;
+}
+export const rangeLabel = r => (r ? fmtRange(r[0], r[1]) : '');
+
+// The start times a customer can pick on that day, like 09:00, 09:30, ... up to the last slot that fits.
+export function pickupSlots(data, spotId, ymd, items = [], now = new Date()) {
   const { minutes } = slotSettings(data);
   const w = windowTimes(data, spotId, ymd);
-  if (!minutes || !w) return [];
+  const r = pickupRange(data, spotId, ymd, items, now);
+  if (!minutes || !w || !r) return [];
   const out = [];
-  for (let t = toMin(w[0]); t + minutes <= toMin(w[1]); t += minutes) out.push(toHHMM(t));
+  for (let t = toMin(w[0]); t + minutes <= toMin(w[1]); t += minutes) if (t >= toMin(r[0]) && t + minutes <= toMin(r[1])) out.push(toHHMM(t));
   return out;
 }
 
@@ -440,7 +470,15 @@ export function cleanContent(input) {
       if (flavors.length) item.flavors = flavors;
       if (it.hidden) item.hidden = true;
       const pd = Number.parseInt(it.prepDays, 10);
-      if (pd > 1 && pd <= 7) item.prepDays = pd;
+      if (pd === 0 || (pd > 1 && pd <= 7)) item.prepDays = pd;
+      const okW = w => w && typeof w === 'object' && /^([01]\d|2[0-3]):[0-5]\d$/.test(w.from) && /^([01]\d|2[0-3]):[0-5]\d$/.test(w.to) && w.from < w.to;
+      if (okW(it.window)) item.window = { from: it.window.from, to: it.window.to };
+      if (it.windows && typeof it.windows === 'object') {
+        const from = addDays(todayYMD(), -1);
+        const ws = {};
+        for (const [d, w] of Object.entries(it.windows).sort().slice(-200)) if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d >= from && okW(w)) ws[d] = { from: w.from, to: w.to };
+        if (Object.keys(ws).length) item.windows = ws;
+      }
       const mp = Number.parseInt(it.maxPerDay, 10);
       if (mp > 0 && mp <= 999) item.maxPerDay = mp;
       if (it.stock && typeof it.stock === 'object') {
