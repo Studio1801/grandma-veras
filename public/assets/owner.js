@@ -2,6 +2,7 @@
 // Four tabs: Orders (by pickup day), Menu, Hours, Website (edited in the order the page reads).
 // Menu, hours and website edits save on their own to a draft. Preview shows the draft; Publish puts it live.
 // Sold out switches and order changes go live right away.
+import { DEMO } from './local.js';
 import { DAY_NAMES, COPY_FIELDS, PHOTO_SLOTS, TZ, MAX_GOODS, slug, money, priceText, todayYMD, addDays, prettyDate, dayKey, fmtRange, upgradeContent, SERVE, serveOptions, prepDays, maxPerDay, stockFor, itemWindow, slotSettings } from './core.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -543,7 +544,11 @@ async function toggleAlerts(btn) {
 /* ---------- Orders ---------- */
 async function loadOrders(announce = false) {
   try {
-    const list = (await api('/api/orders')).orders || [];
+    const res = await api(`/api/orders${S.ordersV && announce ? `?v=${S.ordersV}` : ''}`);
+    S.checkedAt = new Date();
+    if (res.same) return;
+    S.ordersV = res.v || 0;
+    const list = res.orders || [];
     if (announce) {
       const fresh = list.filter(o => !S.seen.has(o.id) && o.status === 'new');
       if (fresh.length === 1) toast(`New order from ${fresh[0].customer.name}.`);
@@ -552,7 +557,6 @@ async function loadOrders(announce = false) {
     }
     S.orders = list;
     list.forEach(o => S.seen.add(o.id));
-    S.checkedAt = new Date();
   } catch (err) { toast(err.message, true); }
 }
 
@@ -1870,6 +1874,14 @@ async function openDashboard() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 }
 
+// Signed in, but the data would not load: say so instead of showing the password box.
+function showDown() {
+  const wait = $('.ow-login-wait');
+  if (!wait) return;
+  wait.innerHTML = `<img src="/logo.png" width="290" height="238" alt="">The dashboard could not load its data just now.<button type="button" class="btn soft" data-retry>Try again</button>`;
+  wait.querySelector('[data-retry]').addEventListener('click', () => location.reload());
+}
+
 const loginForm = $('[data-login]');
 loginForm.addEventListener('submit', async e => {
   e.preventDefault();
@@ -1893,11 +1905,14 @@ loginForm.addEventListener('submit', async e => {
   }
 });
 
+// Demo: no sign in at all.
+if (DEMO && !password) { password = 'demo'; store.set(password); }
+
 if (password) {
   const wrap = $('[data-login-wrap]');
   wrap.classList.add('is-auto');
   const showForm = () => wrap.classList.remove('is-auto');
   fetch('/api/owner-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) })
-    .then(r => (r.ok ? openDashboard() : (store.clear(), (password = ''), showForm())))
+    .then(r => (r.ok ? openDashboard().catch(showDown) : (store.clear(), (password = ''), showForm())))
     .catch(showForm);
 }

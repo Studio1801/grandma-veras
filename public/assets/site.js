@@ -1,5 +1,6 @@
 import { DEFAULT_HOURS, DAYS, DAY_NAMES, TZ, fmtTime, fmtRange, todayYMD, addDays, dayKey, prettyDate , DEFAULT_CONTENT, fmtCopy, fmtParas } from './core.js';
 import { sheetsHTML, goodsHTML } from './render.js';
+import './local.js';
 
 // Preview mode: the owner dashboard shows the site with ?preview=1, reading the draft instead of the live data.
 export const PREVIEW = new URLSearchParams(location.search).has('preview') && (() => { try { return Boolean(localStorage.getItem('gv-owner') || sessionStorage.getItem('gv-owner')); } catch { return false; } })();
