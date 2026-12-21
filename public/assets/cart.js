@@ -120,6 +120,7 @@ function refresh() {
     $('[data-cart-total]').innerHTML = count ? `<span>Estimated total</span><span>${money(total)}</span>` : '';
   }
   if (hours && lastNotice !== notice()) { lastNotice = notice(); renderDates(); }
+  if (typeof checkLeft === 'function' && form.elements.date && form.elements.date.value) checkLeft();
 }
 let lastNotice = 1;
 
@@ -152,6 +153,32 @@ function renderDates() {
 
 // Time slots for the chosen day, with full ones greyed out.
 let timesReq = 0;
+let leftToday = {};
+// Items with a daily limit: warn if the cart wants more than is left on the chosen day.
+function checkLeft() {
+  const want = {};
+  for (const l of priced()) { const w = want[l.itemId] || (want[l.itemId] = { name: l.itemName, qty: 0 }); w.qty += l.qty; }
+  for (const [id, w] of Object.entries(want)) {
+    if (leftToday[id] === undefined || w.qty <= leftToday[id]) continue;
+    return setErr('date', leftToday[id] ? `Only ${leftToday[id]} ${w.name} left that day. Lower the amount or choose another day.` : `${w.name} is all taken that day. Please choose another day.`);
+  }
+  setErr('date');
+}
+async function loadLeft() {
+  const spotId = form.elements.spot && form.elements.spot.value;
+  const date = form.elements.date && form.elements.date.value;
+  leftToday = {};
+  if (!spotId || !date) return null;
+  try {
+    const r = await fetch(`/api/order?date=${encodeURIComponent(date)}&spot=${encodeURIComponent(spotId)}`, { cache: 'no-store' });
+    if (!r.ok) return null;
+    const data = await r.json();
+    leftToday = data.left || {};
+    checkLeft();
+    return data;
+  } catch { return null; }
+}
+
 async function renderTimes() {
   const set = $('[data-time-set]');
   const box = $('[data-times]');
@@ -159,7 +186,7 @@ async function renderTimes() {
   const date = form.elements.date && form.elements.date.value;
   const slots = spotId && date ? pickupSlots(hours, spotId, date) : [];
   set.hidden = !slots.length;
-  if (!slots.length) { box.innerHTML = ''; return; }
+  if (!slots.length) { box.innerHTML = ''; loadLeft(); return; }
   const keep = form.elements.time && form.elements.time.value;
   const draw = (full = []) => {
     box.innerHTML = slots.map(t => `<label class="time${full.includes(t) ? ' full' : ''}">
@@ -169,10 +196,8 @@ async function renderTimes() {
   };
   draw();
   const mine = ++timesReq;
-  try {
-    const r = await fetch(`/api/order?date=${encodeURIComponent(date)}&spot=${encodeURIComponent(spotId)}`, { cache: 'no-store' });
-    if (r.ok && mine === timesReq) { const data = await r.json(); if (data.full && data.full.length) draw(data.full); }
-  } catch {}
+  const data = await loadLeft();
+  if (data && mine === timesReq && data.full && data.full.length) draw(data.full);
 }
 
 function openCart(from) {

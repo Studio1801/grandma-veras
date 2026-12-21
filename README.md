@@ -33,3 +33,4 @@ Environment variables on Vercel: `OWNER_PASSWORD`, `BLOB_READ_WRITE_TOKEN`. Opti
 - **Hot or frozen**: each item can be "Not needed", "Hot only", "Frozen only" or "Customer picks". The choice shows on the customer's ticket, the owner's ticket and the To bake list.
 - **Alerts**: "Turn on alerts" on the Orders tab plays a chime and shows a desktop notice for new orders on that device. The tab title shows a count while he is away. Email or text alerts would need a mail or SMS provider, not set up.
 - **Download menu**: Menu tab, one row per size. A general spreadsheet, not DoorDash's official import template.
+- **Most per day**: each item can have a daily limit. `/api/order` adds up what is already promised for that pickup day (cancelled orders don't count) and refuses orders over it. The cart warns before checkout.

@@ -154,6 +154,9 @@ export const SERVE = { hot: 'Hot', frozen: 'Frozen' };
 export const SERVE_LONG = { hot: 'Hot, ready to eat', frozen: 'Frozen, to heat at home' };
 export const serveOptions = item => (Array.isArray(item && item.serve) ? item.serve.filter(s => SERVE[s]) : []);
 // Days of notice an item needs. 1 means order by the day before, the standard.
+// Most of an item the bakery can make for one pickup day. 0 means no limit.
+export const maxPerDay = item => Math.min(999, Math.max(0, Number.parseInt(item && item.maxPerDay, 10) || 0));
+export const itemIdOf = key => String(key).split('.')[0];
 export const prepDays = item => Math.min(7, Math.max(1, Number.parseInt(item && item.prepDays, 10) || 1));
 
 export function priceLine(key, sizeId, qty, menu = MENU, serve = '') {
@@ -170,6 +173,9 @@ export function priceLine(key, sizeId, qty, menu = MENU, serve = '') {
   const out = { key, name: label, size: line.sizes.length > 1 ? size.label : '', qty: n, price: size.price, total: size.price * n };
   if (how) out.serve = how;
   out.prepDays = prepDays(line.item);
+  out.itemId = line.item.id;
+  out.itemName = line.item.name;
+  out.cap = maxPerDay(line.item);
   return out;
 }
 
@@ -425,6 +431,8 @@ export function cleanContent(input) {
       if (it.hidden) item.hidden = true;
       const pd = Number.parseInt(it.prepDays, 10);
       if (pd > 1 && pd <= 7) item.prepDays = pd;
+      const mp = Number.parseInt(it.maxPerDay, 10);
+      if (mp > 0 && mp <= 999) item.maxPerDay = mp;
       const serve = Array.isArray(it.serve) ? ['hot', 'frozen'].filter(x => it.serve.includes(x)) : [];
       if (serve.length) item.serve = serve;
       if (it.photo && okSrc(it.photo.src)) item.photo = { src: it.photo.src, alt: str(it.photo.alt, 200) || name };

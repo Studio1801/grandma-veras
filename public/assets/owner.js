@@ -2,7 +2,7 @@
 // Four tabs: Orders (by pickup day), Menu, Hours, Website (edited in the order the page reads).
 // Menu, hours and website edits save on their own to a draft. Preview shows the draft; Publish puts it live.
 // Sold out switches and order changes go live right away.
-import { DAY_NAMES, COPY_FIELDS, PHOTO_SLOTS, TZ, MAX_GOODS, slug, money, priceText, todayYMD, addDays, prettyDate, dayKey, fmtRange, upgradeContent, SERVE, serveOptions, prepDays, slotSettings } from './core.js';
+import { DAY_NAMES, COPY_FIELDS, PHOTO_SLOTS, TZ, MAX_GOODS, slug, money, priceText, todayYMD, addDays, prettyDate, dayKey, fmtRange, upgradeContent, SERVE, serveOptions, prepDays, maxPerDay, slotSettings } from './core.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -126,7 +126,7 @@ const normMenu = menu => JSON.stringify((menu || []).map(g => ({
     z: (it.sizes || []).map(z => [z.label || 'Each', Number(z.price)]),
     f: (it.flavors || []).map(f => f.name),
     p: it.photo ? it.photo.src : '',
-    a: prepDays(it), v: serveOptions(it).join()
+    a: prepDays(it), v: serveOptions(it).join(), x: maxPerDay(it)
   }))
 })));
 const normHours = h => (h ? JSON.stringify({ d: h.kitchen.days, m: (h.markets || []).map(({ id, ...m }) => m), n: h.notice || '', t: slotSettings(h) }) : '');
@@ -800,7 +800,7 @@ const photoOrMark = (photo, name) => photo
 
 function itemRow(it, gi, ii) {
   const sv = serveOptions(it);
-  const tags = [sv.length > 1 ? 'Hot or frozen' : sv[0] ? SERVE[sv[0]] + ' only' : '', prepDays(it) > 1 ? `${prepDays(it)} days notice` : ''].filter(Boolean);
+  const tags = [sv.length > 1 ? 'Hot or frozen' : sv[0] ? SERVE[sv[0]] + ' only' : '', prepDays(it) > 1 ? `${prepDays(it)} days notice` : '', maxPerDay(it) ? `Max ${maxPerDay(it)} a day` : ''].filter(Boolean);
   const detail = [it.flavors ? `${it.flavors.length} ${it.id === 'empanadas' ? 'fillings' : 'flavors'}` : (it.desc || ''), ...tags].filter(Boolean).join(' \u00b7 ');
   return `<li class="mn-item${it.hidden ? ' off' : ''}" data-ii="${ii}">
     <button type="button" class="mn-open" data-item-edit aria-label="Edit ${esc(it.name)}">
@@ -943,7 +943,8 @@ function openItemSheet(gi, ii) {
         <label><span class="lbl">Order ahead</span><select class="fld" name="prepDays">${[1, 2, 3, 4, 5, 6, 7].map(n => `<option value="${n}"${prepDays(it) === n ? ' selected' : ''}>${n === 1 ? '1 day (the day before)' : `${n} days`}</option>`).join('')}</select></label>
         <label><span class="lbl">Hot or frozen</span><select class="fld" name="serve">${[['', 'Not needed'], ['hot', 'Hot only'], ['frozen', 'Frozen only'], ['both', 'Customer picks']].map(([v, t]) => `<option value="${v}"${serveValue(it) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       </div>
-      <p class="hint tight">Order ahead blocks pickup days that are too soon. Hot or frozen asks the customer how they want it.</p>
+      <div class="f"><label class="lbl" for="i-max">Most per day <span>optional</span></label><input class="fld" id="i-max" name="maxPerDay" type="number" min="0" max="999" inputmode="numeric" value="${maxPerDay(it) || ''}" placeholder="No limit"></div>
+      <p class="hint tight">Order ahead blocks pickup days that are too soon. Hot or frozen asks the customer how they want it. Most per day stops orders once that many are promised for a pickup day.</p>
       ${isNew ? '' : `<div class="f"><span class="lbl">Place on the menu</span>
         <div class="row-btns"><button type="button" class="btn soft sm" data-item-move="-1" ${ii === 0 ? 'disabled' : ''}>Move up</button><button type="button" class="btn soft sm" data-item-move="1" ${ii === g.items.length - 1 ? 'disabled' : ''}>Move down</button></div></div>`}
       <p class="ow-err" data-sheet-err></p>
@@ -1190,6 +1191,8 @@ $('[data-sheet]').addEventListener('submit', e => {
     if (flavors.length) item.flavors = flavors; else delete item.flavors;
     const pd = Number(f.elements.prepDays.value);
     if (pd > 1) item.prepDays = pd; else delete item.prepDays;
+    const mx = Number.parseInt(f.elements.maxPerDay.value, 10);
+    if (mx > 0) item.maxPerDay = Math.min(999, mx); else delete item.maxPerDay;
     const sv = f.elements.serve.value;
     if (sv) item.serve = sv === 'both' ? ['hot', 'frozen'] : [sv]; else delete item.serve;
     if (ii >= 0) S.content.menu[gi].items[ii] = item; else S.content.menu[gi].items.push(item);

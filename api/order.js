@@ -1,10 +1,20 @@
 import { randomInt } from 'node:crypto';
 import { getHours, clean, readBody, listOrders } from './_store.js';
 import { getMenu, createOrder } from './_data.js';
-import { priceLine, pickupSpots, spotWindow, upcomingDates, prettyDate, pickupSlots, slotSettings, fmtTime } from '../public/assets/core.js';
+import { itemIdOf, priceLine, pickupSpots, spotWindow, upcomingDates, prettyDate, maxPerDay, pickupSlots, slotSettings, fmtTime } from '../public/assets/core.js';
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const makeId = () => 'GV-' + Array.from({ length: 5 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
+
+// How many of each item are already promised for a pickup day (cancelled orders don't count).
+async function itemUsage(date) {
+  const used = {};
+  for (const o of await listOrders(date)) {
+    if (o.pickup.date !== date || o.status === 'cancelled') continue;
+    for (const i of o.items || []) used[itemIdOf(i.key || i.itemId || '')] = (used[itemIdOf(i.key || i.itemId || '')] || 0) + i.qty;
+  }
+  return used;
+}
 
 // How many live orders already sit in each time slot of a day at a spot.
 async function slotCounts(date, spotId) {
@@ -28,9 +38,12 @@ export default async function handler(req, res) {
       const hours = await getHours();
       const { max } = slotSettings(hours);
       const slots = pickupSlots(hours, spot, date);
-      if (!max || !slots.length) return res.status(200).json({ slots, full: [] });
+      const used = await itemUsage(date);
+      const left = {};
+      for (const g of (await getMenu())) for (const it of g.items) if (maxPerDay(it)) left[it.id] = Math.max(0, maxPerDay(it) - (used[it.id] || 0));
+      if (!max || !slots.length) return res.status(200).json({ slots, full: [], left });
       const counts = await slotCounts(date, spot);
-      return res.status(200).json({ slots, full: slots.filter(t => (counts[t] || 0) >= max) });
+      return res.status(200).json({ slots, full: slots.filter(t => (counts[t] || 0) >= max), left });
     } catch (err) {
       console.error('slots read failed', err);
       return res.status(500).json({ error: 'Could not load pickup times.' });
@@ -84,6 +97,20 @@ export default async function handler(req, res) {
   if (!spot) errors.spot = 'Choose where to pick up.';
   else if (!upcomingDates(hours, spot.id, 60, 60, new Date(), notice).includes(date)) {
     errors.date = notice > 1 ? `Something in your order needs ${notice} days' notice. Choose a later day.` : 'Choose one of the listed pickup days.';
+  }
+
+  // Daily limits per item.
+  if (spot && !errors.date && !errors.items) {
+    try {
+      const used = await itemUsage(date);
+      const want = {};
+      for (const i of items) { const w = want[i.itemId] || (want[i.itemId] = { name: i.itemName, cap: i.cap, qty: 0 }); w.qty += i.qty; }
+      for (const [id, w] of Object.entries(want)) {
+        if (!w.cap) continue;
+        const left = Math.max(0, w.cap - (used[id] || 0));
+        if (w.qty > left) { errors.items = left ? `Only ${left} ${w.name} left for that day. Please lower the amount or choose another day.` : `${w.name} is all taken for that day. Please choose another day.`; break; }
+      }
+    } catch (err) { console.error('item usage failed', err); }
   }
 
   // Pickup time, when the bakery has time slots switched on.
