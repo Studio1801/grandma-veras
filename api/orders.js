@@ -1,4 +1,4 @@
-import { ORDER_STATUSES, requireOwner, readBody } from './_store.js';
+import { ORDER_STATUSES, requireOwner, readBody, ordersVersion } from './_store.js';
 import { getOrders, updateOrderStatus, removeOrder } from './_data.js';
 import { todayYMD, addDays } from '../public/assets/core.js';
 
@@ -8,9 +8,12 @@ export default async function handler(req, res) {
   if (!(await requireOwner(req, res))) return;
   if (req.method === 'GET') {
     try {
+      // The dashboard checks often; when nothing changed it gets a tiny answer.
+      const v = await ordersVersion();
+      if (req.query && req.query.v && Number(req.query.v) === v) return res.status(200).json({ same: true, v });
       const orders = await getOrders(addDays(todayYMD(), -30));
       orders.sort((a, b) => (a.pickup.date + a.createdAt).localeCompare(b.pickup.date + b.createdAt));
-      return res.status(200).json({ orders });
+      return res.status(200).json({ orders, v });
     } catch (err) {
       console.error('orders read failed', err);
       return res.status(500).json({ error: 'Could not load orders.' });

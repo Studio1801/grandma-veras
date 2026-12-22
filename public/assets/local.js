@@ -6,8 +6,11 @@ import {
   upcomingDates, pickupSlots, stockFor, itemIdOf, fmtTime, prettyDate, rangeLabel, pickupRange, spotWindow
 } from './core.js';
 
-export const DEMO = true;
+// Demo mode is off: the site and dashboard save to the Google Sheet through the server.
+export const DEMO = false;
+// The sign in page shows this password and fills it in (it is also set on the server as OWNER_PASSWORD_2).
 export const DEMO_PASSWORD = 'Admin';
+export const SHOW_PASSWORD = true;
 
 const K = { content: 'gvd-content', draftContent: 'gvd-draft-content', hours: 'gvd-hours', draftHours: 'gvd-draft-hours', orders: 'gvd-orders' };
 const read = k => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };

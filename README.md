@@ -37,3 +37,11 @@ Environment variables on Vercel: `OWNER_PASSWORD`, `BLOB_READ_WRITE_TOKEN`. Opti
 - **Daily stock calendar**: Menu tab, the number beside each item opens it. Every-day number plus single days on a month calendar (own number, or none). Saved live right away through `op: 'stock'`, like sold out.
 - **Same day and item pickup hours**: Order ahead can be Same day (pickup at least 60 minutes out). Each item can have every-day pickup hours and per-date hours (`window`, `windows`), set on the stock calendar and saved live with `op: 'times'`. The customer's days and times are narrowed to fit every item in the cart.
 - **Live preview panel**: on screens 1200px and wider, Menu and Website show the site beside the editor in a desktop, iPad or phone frame. Edits are posted to the iframe (`gv-content`) as he types, and it scrolls to the part being edited (`gv-focus`). Hide or show it with the buttons; the choice is remembered on the device.
+
+## Storage: Google Sheet (Dec 2026)
+
+Data lives in the Google Sheet "Grandma Vera's Bakery - Website Data" (tabs Orders, Ratings, Store), through its Apps Script web app (`sheets/Code.gs`, with the secret filled in).
+- Env: `SHEETS_URL` (the web app's /exec link) and `SHEETS_SECRET` (must match `SECRET` in the script).
+- Orders are rows; changing the Status column in the sheet shows in the dashboard. Ratings are rows. Menu, words, photos and hours are JSON in the Store tab.
+- Photos go to the Drive folder "Grandma Vera's website photos", shared view-only.
+- Without `SHEETS_URL` the server keeps data in memory (local testing only). Demo mode (`public/assets/local.js`) is off.

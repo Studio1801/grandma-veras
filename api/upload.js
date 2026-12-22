@@ -16,10 +16,10 @@ export default async function handler(req, res) {
   if (!ext || typeof body.data !== 'string') return res.status(400).json({ error: 'Please choose a JPG, PNG or WebP photo.' });
   const buffer = Buffer.from(body.data, 'base64');
   if (buffer.length < 100 || buffer.length > 3.5 * 1024 * 1024) return res.status(400).json({ error: 'That photo is too large. Try a smaller one.' });
-  const pathname = `photos/${Date.now()}-${randomBytes(4).toString('hex')}.${ext}`;
+  const name = `${Date.now()}-${randomBytes(4).toString('hex')}.${ext}`;
   try {
-    await savePhoto(pathname, buffer, body.type);
-    return res.status(200).json({ src: `/api/photo?p=${encodeURIComponent(pathname)}` });
+    const saved = await savePhoto(name, buffer, body.type);
+    return res.status(200).json({ src: saved.src });
   } catch (err) {
     console.error('photo upload failed', err);
     return res.status(500).json({ error: 'Could not upload right now. Try again in a minute.' });

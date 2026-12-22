@@ -426,7 +426,7 @@ export function fmtParas(text) {
 }
 
 const str = (v, max) => String(v ?? '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
-const okSrc = v => typeof v === 'string' && (/^\/photos\/[a-z0-9-]+\.(jpg|jpeg|png|webp)$/.test(v) || /^\/api\/photo\?p=photos%2F[A-Za-z0-9._%-]+$/.test(v) || /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v));
+const okSrc = v => typeof v === 'string' && (/^\/photos\/[a-z0-9-]+\.(jpg|jpeg|png|webp)$/.test(v) || /^\/api\/photo\?p=photos%2F[A-Za-z0-9._%-]+$/.test(v) || /^https:\/\/lh3\.googleusercontent\.com\/d\/[A-Za-z0-9_-]+=w1600$/.test(v) || /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v));
 
 // Cleans whatever the owner page sends, so the public site never breaks.
 export function cleanContent(input) {

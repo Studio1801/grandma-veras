@@ -2,7 +2,7 @@
 // Four tabs: Orders (by pickup day), Menu, Hours, Website (edited in the order the page reads).
 // Menu, hours and website edits save on their own to a draft. Preview shows the draft; Publish puts it live.
 // Sold out switches and order changes go live right away.
-import { DEMO, DEMO_PASSWORD } from './local.js';
+import { SHOW_PASSWORD, DEMO_PASSWORD } from './local.js';
 import { DAY_NAMES, COPY_FIELDS, PHOTO_SLOTS, TZ, MAX_GOODS, slug, money, priceText, todayYMD, addDays, prettyDate, dayKey, fmtRange, upgradeContent, SERVE, serveOptions, prepDays, maxPerDay, stockFor, itemWindow, slotSettings } from './core.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -298,6 +298,7 @@ function show(name, { instant = false, anchor } = {}) {
     setBandPhoto(name);
     RENDER[name]();
     lpSync();
+    if (name === 'reviews') { const had = JSON.stringify(S.ratingsMap || {}); loadRatings().then(() => { if (S.view === 'reviews' && JSON.stringify(S.ratingsMap) !== had) renderReviews(); }); }
     window.scrollTo(0, 0);
     moveInk(!instant);
     sizeBand();
@@ -571,7 +572,7 @@ const rvPage = o => `${location.origin}/review?o=${encodeURIComponent(o.id || 'G
 // With a Google link saved, the text goes straight to Google's review box. Without one, it goes to the bakery's rating page.
 const rvGoogle = v => (/^ChIJ[\w-]{10,}$/.test(v || '') ? `https://search.google.com/local/writereview?placeid=${v}` : v || '');
 const rvText = (o, cfg = rv.get()) => cfg.msg.replace(/\{name\}/g, firstName(o)).replace(/\{link\}/g, cfg.link ? rvGoogle(cfg.link) : rvPage(o));
-const rvRating = id => { try { return (JSON.parse(localStorage.getItem('gvd-ratings') || '{}'))[id] || null; } catch { return null; } };
+const rvRating = id => allRatings()[id] || null;
 const rvHref = o => `sms:${String(o.customer.phone).replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(rvText(o))}`;
 
 function rvDue(delay, from = Date.now()) {
@@ -716,7 +717,15 @@ setInterval(() => {
 // Google reviews come in once his Google account is connected (needs Google's approval, not set up yet).
 const RP_KEY = 'gv-replies';
 const replies = { get() { try { return JSON.parse(localStorage.getItem(RP_KEY) || '{}'); } catch { return {}; } }, set(v) { try { localStorage.setItem(RP_KEY, JSON.stringify(v)); } catch {} } };
-const allRatings = () => { try { return JSON.parse(localStorage.getItem('gvd-ratings') || '{}'); } catch { return {}; } };
+// Real ratings come from the sheet (Ratings tab); demo samples sit in this browser until removed.
+const sampleRatings = () => { try { return JSON.parse(localStorage.getItem('gv-sample-ratings') || '{}'); } catch { return {}; } };
+const allRatings = () => ({ ...sampleRatings(), ...(S.ratingsMap || {}) });
+async function loadRatings() {
+  try {
+    const r = await api('/api/review?all=1');
+    S.ratingsMap = Object.fromEntries((r.ratings || []).map(x => [x.id, x]));
+  } catch { S.ratingsMap = S.ratingsMap || {}; }
+}
 const starRow = n => `<span class="tk-stars" aria-label="${n} out of 5 stars">${'\u2605'.repeat(n)}<i>${'\u2605'.repeat(5 - n)}</i></span>`;
 let rvwFilter = 'all';
 
@@ -730,18 +739,16 @@ const SAMPLES = [
 ];
 function seedSamples() {
   try {
-    if (localStorage.getItem('gv-samples-cleared') || Object.keys(allRatings()).length) return;
+    if (localStorage.getItem('gv-samples-cleared') || Object.keys(sampleRatings()).length) return;
     const out = {};
     SAMPLES.forEach(([name, stars, note, daysAgo, what], i) => {
       out[`GV-SMPL${i}`] = { stars, note, at: new Date(Date.now() - daysAgo * 864e5).toISOString(), sample: true, name, what };
     });
-    localStorage.setItem('gvd-ratings', JSON.stringify(out));
+    localStorage.setItem('gv-sample-ratings', JSON.stringify(out));
   } catch {}
 }
 function clearSamples() {
-  const all = allRatings();
-  Object.keys(all).forEach(k => { if (all[k].sample) delete all[k]; });
-  try { localStorage.setItem('gvd-ratings', JSON.stringify(all)); localStorage.setItem('gv-samples-cleared', '1'); } catch {}
+  try { localStorage.removeItem('gv-sample-ratings'); localStorage.setItem('gv-samples-cleared', '1'); } catch {}
   const rp = replies.get(); Object.keys(rp).forEach(k => { if (k.startsWith('GV-SMPL')) delete rp[k]; }); replies.set(rp);
 }
 
@@ -820,7 +827,7 @@ V('reviews').addEventListener('click', e => {
 });
 V('reviews').addEventListener('input', e => { if (e.target.matches('[data-grow]')) grow(e.target); });
 // A rating sent from the rating page in another tab shows up here without a reload.
-addEventListener('storage', e => { if (e.key === 'gvd-ratings' && S.view === 'reviews') renderReviews(); });
+addEventListener('storage', e => { if (e.key === 'gv-sample-ratings' && S.view === 'reviews') renderReviews(); });
 
 /* ---------- Orders ---------- */
 async function loadOrders(announce = false) {
@@ -1765,6 +1772,7 @@ $('[data-sheet]').addEventListener('submit', e => {
     if (!f.elements.msg.value.trim()) { fail('Write the text first.'); return; }
     const cfg = rv.get();
     rv.set({ ...cfg, on: f.elements.on.checked, link, delay: Number(f.elements.delay.value), msg: f.elements.msg.value.trim(), subject: f.elements.subject.value.trim() || RV_DEFAULT.subject });
+    api('/api/review', { op: 'settings', link }).catch(() => {});
     closeSheet();
     refreshOrderBody('fade');
     toast(f.elements.on.checked ? 'Review texts saved.' : 'Review texts are off.');
@@ -1964,7 +1972,8 @@ async function loadAll() {
     fetch('/api/content', { cache: 'no-store' }).then(r => r.json()),
     api('/api/hours?draft=1'),
     fetch('/api/hours', { cache: 'no-store' }).then(r => r.json()),
-    loadOrders()
+    loadOrders(),
+    loadRatings()
   ]);
   S.content = upgradeContent(draftC.content || draftC);
   S.live = upgradeContent(liveC);
@@ -2163,6 +2172,7 @@ async function openDashboard() {
   // New website orders show up within about 15 seconds, and right away when he comes back to the tab.
   // It keeps checking in a background tab too (browsers slow that to about once a minute), so alerts still come.
   let busy = false;
+  let lpTick = 0;
   const poll = async () => {
     if (busy) return;
     busy = true;
@@ -2170,6 +2180,13 @@ async function openDashboard() {
       const before = JSON.stringify(S.orders.map(o => o.id + o.status));
       await loadOrders(true);
       if (JSON.stringify(S.orders.map(o => o.id + o.status)) !== before) refreshOrderBody('fade'); else renderChrome();
+      // New ratings: checked on every poll while Reviews is open, otherwise every fourth poll.
+      lpTick = (lpTick + 1) % 4;
+      if (S.view === 'reviews' || lpTick === 0) {
+        const had = JSON.stringify(S.ratingsMap || {});
+        await loadRatings();
+        if (S.view === 'reviews' && JSON.stringify(S.ratingsMap) !== had) renderReviews();
+      }
     } finally { busy = false; }
   };
   clearInterval(pollTimer);
@@ -2210,8 +2227,7 @@ loginForm.addEventListener('submit', async e => {
 });
 
 // Demo: the password is shown and filled in on the sign in page.
-if (DEMO) {
-  if (password !== DEMO_PASSWORD) { store.clear(); password = ''; }
+if (SHOW_PASSWORD) {
   const pw = $('#pw');
   pw.value = DEMO_PASSWORD;
   pw.insertAdjacentHTML('afterend', `<p class="ow-demo-pw">Password: <strong>${DEMO_PASSWORD}</strong></p>`);
