@@ -66,3 +66,10 @@ Data lives in the Google Sheet "Grandma Vera's Bakery - Website Data" (tabs Orde
 - Dashboard, Website tab: "How customers pay" = their choice, online through Square, or at pickup.
 - An online order is saved as `awaiting` and holds its stock and slot for 15 minutes. It becomes `new` once Square says it is paid (thank-you page, webhook, or the dashboard's once-a-minute check), or `expired` and its link is deleted.
 - Test mode: anyone signed in to the dashboard on a browser can order on the site while it still says "coming soon" to customers.
+
+## Square item list (dashboard is the master)
+
+- `api/_catalog.js`: each menu item is a Square item, each size a price option ("Regular" when there is one size). Only names and prices go to Square; fillings, hot or frozen, notice, pickup hours, stock and photos stay in the dashboard.
+- Publishing sends names and prices to Square. Menu tab, Square panel: "Send to Square", "Check Square", and prices changed in Square listed with "Use $X", which puts them in the draft for the owner to publish.
+- The link between menu items and Square items is the Store key `square_map`.
+- Test link (branch `square-checkout`) uses `STORE_PREFIX=test_`, so its menu, drafts and Square link never touch the live site. Orders are shared: name test orders "Test Order ..." until this branch is live.
