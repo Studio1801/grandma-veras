@@ -189,7 +189,7 @@ export default async function handler(req, res) {
       order.square = { orderId: link.squareOrderId, linkId: link.linkId, holdUntil: new Date(Date.now() + HOLD_MINUTES * 60000).toISOString(), env: square.mode() };
     } catch (err) {
       console.error('square link failed', err.message);
-      return res.status(502).json({ error: 'Online payment is down right now. Please call 240-994-6434 to order.' });
+      return res.status(502).json({ error: 'Online payment is down right now. Please call 240-994-6434 to order.', ...(process.env.VERCEL_ENV !== 'production' ? { detail: err.message, connected: square.isConnected(), env: square.mode() } : {}) });
     }
   }
 
