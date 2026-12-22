@@ -117,6 +117,9 @@ export async function setSoldOut(itemId, hidden) {
   return patchBoth(c => eachItem(c, itemId, it => { if (hidden) it.hidden = true; else delete it.hidden; }));
 }
 
+// Runs fn on the live menu and on the draft menu (if there is one), and saves both. fn returns true if it changed anything.
+export async function patchMenus(fn) { return patchBoth(fn); }
+
 // Changes made in Square (name, price, sold out) put straight onto the live menu and the draft.
 // changes: [{ itemId, name?, sub? (null = remove), prices?: { sizeId: dollars }, hidden? }]
 export async function applySquareChanges(changes) {

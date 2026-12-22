@@ -1186,14 +1186,14 @@ function sqPanelInner() {
   if (!q) return `<div><h2 id="sq-title">Square</h2><p>Checking Square\u2026</p></div>`;
   if (q.error) return `<div><h2 id="sq-title">Square</h2><p>${esc(q.error)}</p></div><button type="button" class="btn soft" data-sq-check>Try again</button>`;
   if (!q.connected) return `<div><h2 id="sq-title">Square <span class="soon">not connected yet</span></h2>
-    <p>Once it is, names, prices and sold out stay matched between this menu and your Square item list.</p></div>`;
+    <p>Once it is, this menu and your Square item list stay matched both ways.</p></div>`;
   const fromSquare = q.changes.filter(c => c.source === 'square');
   const fromHere = q.changes.filter(c => c.source === 'dashboard');
   const when = q.pushedAt ? new Date(q.pushedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const label = c => `${esc(c.name)}${c.size ? `, ${esc(c.size.toLowerCase())}` : ''}`;
   return `<div class="sq-main">
       <h2 id="sq-title">Square${q.env === 'sandbox' ? ' <span class="soon">test account</span>' : ''}</h2>
-      <p>${q.linked ? `${q.linked} items linked${when ? `, last sent ${esc(when)}` : ''}. ` : 'Nothing sent to Square yet. '}Names, prices and sold out stay matched both ways: publish or flip the switch here and Square follows; change them in Square and they show up here within a minute. Fillings, hot or frozen, notice, pickup hours, stock limits and photos stay here only.</p>
+      <p>${q.linked ? `${q.linked} items linked${when ? `, last sent ${esc(when)}` : ''}. ` : 'Nothing sent to Square yet. '}Items, names, descriptions, photos, sections, sizes, prices and sold out stay matched both ways. Publish here and Square follows; change something in Square and it shows up here within a minute. Fillings, hot or frozen, notice, pickup hours and stock limits stay here only.</p>
       ${fromSquare.length ? `<div class="sq-changes"><h3>Changed in Square</h3><ul>${fromSquare.map(c => `<li><span>${label(c)}</span><span class="sq-was">${money(c.site)} here</span><button type="button" class="btn soft sm" data-sq-take="${esc(c.itemId)}|${esc(c.sizeId)}|${c.square}">Use ${money(c.square)}</button></li>`).join('')}</ul>
         ${fromSquare.length > 1 ? '<button type="button" class="btn text sm" data-sq-take-all>Use all Square prices</button>' : ''}
         <p class="sq-note">Taking a price puts it in your draft. Publish to put it on the website.</p></div>` : ''}
@@ -1226,7 +1226,7 @@ document.addEventListener('click', async e => {
   if (push) {
     if (changedAreas().includes('menu') && !(await ask({ title: 'Send to Square?', text: 'Square gets the prices that are live on the website now. Your unpublished menu edits go to Square when you publish them.', ok: 'Send to Square', cancel: 'Not now' }))) return;
     push.disabled = true; push.textContent = 'Sending\u2026';
-    try { S.sq = await api('/api/square-sync', { op: 'push' }); toast('Square now has the website\u2019s names and prices.'); }
+    try { S.sq = await api('/api/square-sync', { op: 'push' }); toast(S.sq.imagesLeft ? `Sent. ${S.sq.imagesLeft} photos still to go: tap Send to Square again.` : 'Square now matches the website menu.'); }
     catch (err) { toast(err.message, true); }
     paintSquare();
   }

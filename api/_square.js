@@ -215,6 +215,40 @@ export async function setStockCounts(variationIds, quantity) {
 }
 export const locationId = () => process.env.SQUARE_LOCATION_ID;
 
+// Every live item, category and image in the Square item list.
+export async function listCatalog(types = 'ITEM,CATEGORY,IMAGE') {
+  const out = [];
+  let cursor = '';
+  for (let page = 0; page < 20; page++) {
+    const q = `/v2/catalog/list?types=${types}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+    const { objects = [], cursor: next } = await call('GET', q);
+    out.push(...objects);
+    if (!next) break;
+    cursor = next;
+  }
+  return out.filter(o => !o.is_deleted);
+}
+
+// Uploads a photo and makes it the item's main picture. Returns the new image id.
+export async function uploadItemImage(itemId, buffer, contentType, caption) {
+  const form = new FormData();
+  form.append('request', JSON.stringify({
+    idempotency_key: randomUUID(),
+    object_id: itemId,
+    is_primary: true,
+    image: { type: 'IMAGE', id: '#image', image_data: { name: String(caption || 'Photo').slice(0, 255), caption: String(caption || '').slice(0, 255) } }
+  }));
+  form.append('image_file', new Blob([buffer], { type: contentType }), contentType === 'image/png' ? 'photo.png' : 'photo.jpg');
+  const r = await fetch(base() + '/v2/catalog/images', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${process.env.SQUARE_ACCESS_TOKEN}`, 'Square-Version': VERSION },
+    body: form
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Square image upload failed: ${(data.errors || []).map(e => `${e.code}: ${e.detail || ''}`).join('; ') || r.status}`);
+  return data.image && data.image.id;
+}
+
 // Menu from Square's item list is not used: the menu and prices stay in our dashboard.
 export async function getMenu() {
   throw new Error('The menu comes from the dashboard, not from Square.');
