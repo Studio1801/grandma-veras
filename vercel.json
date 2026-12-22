@@ -101,5 +101,10 @@
       ],
       "destination": "/owner"
     }
-  ]
+  ],
+  "functions": {
+    "api/*.js": {
+      "maxDuration": 30
+    }
+  }
 }
