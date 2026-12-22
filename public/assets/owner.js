@@ -37,6 +37,8 @@ const S = {
   save: 'idle', saveMsg: ''
 };
 
+// On owner.grandmaveras.com the dashboard sits at the root, so links to the public website point at www.
+const SITE_ORIGIN = location.hostname.startsWith('owner.') ? `https://www.${location.hostname.slice(6)}` : location.origin;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const V = name => $(`[data-v="${name}"]`);
@@ -568,7 +570,7 @@ const rv = {
 };
 const firstName = o => String(o.customer.name || '').trim().split(/\s+/)[0] || 'there';
 // {link} is the bakery's own rating page for this order; the Google link sits on that page.
-const rvPage = o => `${location.origin}/review?o=${encodeURIComponent(o.id || 'GV-SAMPLE')}&n=${encodeURIComponent(firstName(o))}`;
+const rvPage = o => `${SITE_ORIGIN}/review?o=${encodeURIComponent(o.id || 'GV-SAMPLE')}&n=${encodeURIComponent(firstName(o))}`;
 // With a Google link saved, the text goes straight to Google's review box. Without one, it goes to the bakery's rating page.
 const rvGoogle = v => (/^ChIJ[\w-]{10,}$/.test(v || '') ? `https://search.google.com/local/writereview?placeid=${v}` : v || '');
 const rvText = (o, cfg = rv.get()) => cfg.msg.replace(/\{name\}/g, firstName(o)).replace(/\{link\}/g, cfg.link ? rvGoogle(cfg.link) : rvPage(o));
@@ -1183,7 +1185,7 @@ async function setSoldOut(gi, ii, onMenu, input) {
 /* A plain spreadsheet of the menu, one row per size, for DoorDash or anywhere else that asks for one. */
 function menuCSV() {
   const cell = v => { const t = String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  const abs = src => (src ? new URL(src, location.origin).href : '');
+  const abs = src => (src ? new URL(src, SITE_ORIGIN).href : '');
   const rows = [['Category', 'Item', 'Description', 'Size', 'Price', 'Choices', 'Hot or frozen', 'Days notice', 'Available', 'Photo']];
   for (const g of S.content.menu) for (const it of g.items) for (const z of it.sizes) {
     const sv = serveOptions(it);
@@ -2269,6 +2271,8 @@ document.addEventListener('submit', async e => {
   } catch (x) { err.textContent = x.message; }
   finally { btn.disabled = false; btn.textContent = 'Change password'; }
 });
+
+if (SITE_ORIGIN !== location.origin) $$('a.ow-brand, a.ow-live, a.ow-login-back').forEach(a => { a.href = SITE_ORIGIN + '/'; });
 
 const loginForm = $('[data-login]');
 loginForm.addEventListener('submit', async e => {
