@@ -1000,3 +1000,14 @@ body.lp-open .mn-price { grid-column: 2; justify-self: start; font-size: 16px; }
 .pw-change { display: grid; gap: 14px; max-width: 420px; }
 .pw-change .ow-err { margin-top: 0; }
 .tk-total.paid small { color: var(--ink); font-weight: 600; }
+
+/* Square item list panel (Menu tab) */
+.square .sq-main { flex: 1 1 420px; min-width: 0; }
+.square .sq-acts { display: flex; gap: 10px; flex-wrap: wrap; align-self: flex-start; }
+.sq-changes { margin-top: 18px; }
+.sq-changes h3 { font: 500 17px/1.3 var(--serif); color: var(--ink); }
+.sq-changes ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.sq-changes li { display: flex; align-items: center; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+.sq-changes li > span:first-child { flex: 1; min-width: 0; }
+.sq-was { color: var(--ink-3); font-size: 15px; white-space: nowrap; }
+.square .sq-note { font-size: 15px; color: var(--ink-3); }

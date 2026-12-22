@@ -180,6 +180,25 @@ export function webhookIsGenuine(signature, rawBody, notificationUrl) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/* Item list (Square calls it the catalog). The dashboard is the master: see _catalog.js. */
+
+// Reads Square items and price options by id. Missing or deleted ones are simply left out.
+export async function getCatalogObjects(ids) {
+  const out = [];
+  for (let i = 0; i < ids.length; i += 1000) {
+    const { objects = [], related_objects = [] } = await call('POST', '/v2/catalog/batch-retrieve', { object_ids: ids.slice(i, i + 1000), include_related_objects: false });
+    out.push(...objects, ...related_objects);
+  }
+  return out.filter(o => !o.is_deleted);
+}
+
+// Creates or updates items. Returns { objects, idMappings: { '#temp': 'REAL_ID' } }.
+export async function upsertCatalog(objects) {
+  if (!objects.length) return { objects: [], idMappings: {} };
+  const { objects: saved = [], id_mappings = [] } = await call('POST', '/v2/catalog/batch-upsert', { idempotency_key: randomUUID(), batches: [{ objects }] });
+  return { objects: saved, idMappings: Object.fromEntries(id_mappings.map(m => [m.client_object_id, m.object_id])) };
+}
+
 // Menu from Square's item list is not used: the menu and prices stay in our dashboard.
 export async function getMenu() {
   throw new Error('The menu comes from the dashboard, not from Square.');

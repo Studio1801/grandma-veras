@@ -44,8 +44,19 @@ function mem(action, p) {
 }
 
 const parse = v => (v ? JSON.parse(v) : null);
-async function readKeys(...keys) { const got = await sheets('get', { keys }); return keys.map(k => parse(got[k])); }
-const writeKeys = values => sheets('set', { values: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v === null ? null : JSON.stringify(v)])) });
+
+// Test links (STORE_PREFIX=test_) keep their own menu, words, hours, drafts and Square link, so publishing
+// there never touches the live website. A test key not saved yet starts from the live value.
+const PREFIX = process.env.STORE_PREFIX || '';
+const pk = k => PREFIX + k;
+const FALLBACK = new Set(['content', 'hours', 'reviews', 'owner_auth']); // drafts and the Square link never borrow live values
+async function readKeys(...keys) {
+  if (!PREFIX) { const got = await sheets('get', { keys }); return keys.map(k => parse(got[k])); }
+  const got = await sheets('get', { keys: [...keys.map(pk), ...keys.filter(k => FALLBACK.has(k))] });
+  return keys.map(k => parse(got[pk(k)] != null ? got[pk(k)] : FALLBACK.has(k) ? got[k] : null));
+}
+const writeKeys = values => sheets('set', { values: Object.fromEntries(Object.entries(values).map(([k, v]) => [pk(k), v === null ? null : JSON.stringify(v)])) });
+const delKeys = keys => sheets('del', { keys: keys.map(pk) });
 
 /* Hours */
 export async function getHours() { return (await readKeys('hours'))[0] || DEFAULT_HOURS; }
@@ -57,6 +68,10 @@ export async function getContent() { return upgradeContent((await readKeys('cont
 export async function getDraftContent() { const c = (await readKeys('draft_content'))[0]; return c ? upgradeContent(c) : null; }
 export async function saveDraftContent(data) { await writeKeys({ draft_content: data }); return data; }
 export async function saveLiveContent(data) { await writeKeys({ content: data }); return data; }
+
+/* Square item list link: which Square item and price option each menu item and size is (see _catalog.js) */
+export async function getSquareMap() { return (await readKeys('square_map'))[0] || { items: {} }; }
+export async function saveSquareMap(map) { await writeKeys({ square_map: map }); return map; }
 
 /* Review settings the rating page needs (the Google link) */
 export async function getReviewSettings() { return (await readKeys('reviews'))[0] || {}; }
@@ -76,11 +91,11 @@ export async function publishDrafts() {
   if (c) values.content = { ...upgradeContent(c), updatedAt: now, publishedAt: now };
   if (h) values.hours = { ...h, updatedAt: now, publishedAt: now };
   if (Object.keys(values).length) await writeKeys(values);
-  await sheets('del', { keys: ['draft_content', 'draft_hours'] });
+  await delKeys(['draft_content', 'draft_hours']);
   return { content: Boolean(c), hours: Boolean(h), publishedAt: now };
 }
 
-export async function discardDrafts() { await sheets('del', { keys: ['draft_content', 'draft_hours'] }); }
+export async function discardDrafts() { await delKeys(['draft_content', 'draft_hours']); }
 
 // Changes that go live right away (sold out, stock, item hours) are made to the live menu and to the draft, if there is one,
 // so publishing the draft later does not undo them.

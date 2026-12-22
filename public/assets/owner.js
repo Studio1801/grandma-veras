@@ -356,6 +356,8 @@ async function publish() {
     closePreview();
     setSave('idle');
     toast('Published. The website is up to date.');
+    if (r.squareNote) setTimeout(() => toast(r.squareNote, true), 2600);
+    if (S.sqLoaded) loadSquare();
   } catch (err) {
     toast(err.message, true);
     $('[data-dock]').dataset.html = '';
@@ -1153,15 +1155,69 @@ function renderMenu() {
         <ul class="mn-list">${g.items.map((it, ii) => itemRow(it, gi, ii)).join('')}</ul>
         <button type="button" class="add-line" data-add-item><span aria-hidden="true">+</span>Add an item to ${esc(g.group || 'this section')}</button>
       </section>`).join('')}
-      <section class="square" aria-labelledby="sq-title">
-        <div><h2 id="sq-title">Square connection <span class="soon">coming soon</span></h2>
-        <p>Later, your menu, prices and online orders could sync with your Square account, so you only change things in one place.</p></div>
-        <button type="button" class="btn soft" disabled aria-disabled="true">Connect Square</button>
-      </section>
+      <section class="square" aria-labelledby="sq-title" data-sq-panel>${sqPanelInner()}</section>
     </div>
   </div>`;
   watchIndex(V('menu'));
+  if (!S.sqLoaded) { S.sqLoaded = true; loadSquare(); }
 }
+
+/* ---------- Square item list: the dashboard is the master for names and prices ---------- */
+async function loadSquare() {
+  try { S.sq = await api('/api/square-sync'); } catch (err) { S.sq = { error: err.message }; }
+  paintSquare();
+}
+function paintSquare() { const el = $('[data-sq-panel]'); if (el) el.innerHTML = sqPanelInner(); }
+function sqPanelInner() {
+  const q = S.sq;
+  if (!q) return `<div><h2 id="sq-title">Square</h2><p>Checking Square\u2026</p></div>`;
+  if (q.error) return `<div><h2 id="sq-title">Square</h2><p>${esc(q.error)}</p></div><button type="button" class="btn soft" data-sq-check>Try again</button>`;
+  if (!q.connected) return `<div><h2 id="sq-title">Square <span class="soon">not connected yet</span></h2>
+    <p>Once it is, the names and prices you publish here go to your Square item list, and a price changed in Square shows up here for you to take.</p></div>`;
+  const fromSquare = q.changes.filter(c => c.source === 'square');
+  const fromHere = q.changes.filter(c => c.source === 'dashboard');
+  const when = q.pushedAt ? new Date(q.pushedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const label = c => `${esc(c.name)}${c.size ? `, ${esc(c.size.toLowerCase())}` : ''}`;
+  return `<div class="sq-main">
+      <h2 id="sq-title">Square${q.env === 'sandbox' ? ' <span class="soon">test account</span>' : ''}</h2>
+      <p>${q.linked ? `${q.linked} items linked${when ? `, last sent ${esc(when)}` : ''}. ` : 'Nothing sent to Square yet. '}Names and prices you publish here go to Square. Fillings, hot or frozen, notice, pickup hours, stock and photos stay here only.</p>
+      ${fromSquare.length ? `<div class="sq-changes"><h3>Changed in Square</h3><ul>${fromSquare.map(c => `<li><span>${label(c)}</span><span class="sq-was">${money(c.site)} here</span><button type="button" class="btn soft sm" data-sq-take="${esc(c.itemId)}|${esc(c.sizeId)}|${c.square}">Use ${money(c.square)}</button></li>`).join('')}</ul>
+        ${fromSquare.length > 1 ? '<button type="button" class="btn text sm" data-sq-take-all>Use all Square prices</button>' : ''}
+        <p class="sq-note">Taking a price puts it in your draft. Publish to put it on the website.</p></div>` : ''}
+      ${fromHere.length ? `<p class="sq-note">${fromHere.length === 1 ? '1 item differs' : `${fromHere.length} items differ`} from Square. Send to Square to match them.</p>` : ''}
+    </div>
+    <div class="sq-acts"><button type="button" class="btn text" data-sq-check>Check Square</button><button type="button" class="btn soft" data-sq-push>Send to Square</button></div>`;
+}
+function takeSquarePrice(itemId, sizeId, price) {
+  const it = allItemsOf(S.content).find(x => x.id === itemId);
+  const z = it && it.sizes.find(x => x.id === sizeId);
+  if (!z) return false;
+  z.price = Number(price);
+  S.sq.changes = S.sq.changes.filter(c => !(c.itemId === itemId && c.sizeId === sizeId));
+  return true;
+}
+document.addEventListener('click', async e => {
+  if (e.target.closest('[data-sq-check]')) { S.sq = null; paintSquare(); return loadSquare(); }
+  const take = e.target.closest('[data-sq-take]');
+  if (take) {
+    const [itemId, sizeId, price] = take.dataset.sqTake.split('|');
+    if (takeSquarePrice(itemId, sizeId, price)) { queue('content'); renderMenu(); toast('Taken into your draft. Publish to put it on the website.'); }
+    return;
+  }
+  if (e.target.closest('[data-sq-take-all]')) {
+    S.sq.changes.filter(c => c.source === 'square').forEach(c => takeSquarePrice(c.itemId, c.sizeId, c.square));
+    queue('content'); renderMenu(); toast('Square prices taken into your draft. Publish to put them on the website.');
+    return;
+  }
+  const push = e.target.closest('[data-sq-push]');
+  if (push) {
+    if (changedAreas().includes('menu') && !(await ask({ title: 'Send to Square?', text: 'Square gets the prices that are live on the website now. Your unpublished menu edits go to Square when you publish them.', ok: 'Send to Square', cancel: 'Not now' }))) return;
+    push.disabled = true; push.textContent = 'Sending\u2026';
+    try { S.sq = await api('/api/square-sync', { op: 'push' }); toast('Square now has the website\u2019s names and prices.'); }
+    catch (err) { toast(err.message, true); }
+    paintSquare();
+  }
+});
 
 async function setSoldOut(gi, ii, onMenu, input) {
   const it = S.content.menu[gi].items[ii];

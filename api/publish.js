@@ -1,4 +1,6 @@
-import { draftStatus, publishDrafts, discardDrafts, requireOwner, readBody } from './_store.js';
+import { draftStatus, publishDrafts, discardDrafts, requireOwner, readBody, getContent } from './_store.js';
+import * as square from './_square.js';
+import { pushMenu } from './_catalog.js';
 
 // Owner only. GET: is there a draft? POST { action: 'publish' } puts the draft live. POST { action: 'discard' } throws it away.
 export default async function handler(req, res) {
@@ -8,7 +10,16 @@ export default async function handler(req, res) {
     if (req.method === 'GET') return res.status(200).json(await draftStatus());
     if (req.method === 'POST') {
       const { action } = await readBody(req);
-      if (action === 'publish') return res.status(200).json({ ...(await publishDrafts()), status: await draftStatus() });
+      if (action === 'publish') {
+        const done = await publishDrafts();
+        // The dashboard is the master for names and prices: publishing sends them to Square too.
+        let squareNote = '';
+        if (done.content && square.isConnected() && square.mode() !== 'mock') {
+          try { await pushMenu((await getContent()).menu); }
+          catch (err) { console.error('square push failed', err.message); squareNote = 'Published. Square did not update, so prices there may be old. Try "Send to Square" in the Menu tab.'; }
+        }
+        return res.status(200).json({ ...done, status: await draftStatus(), ...(squareNote ? { squareNote } : {}) });
+      }
       if (action === 'discard') { await discardDrafts(); return res.status(200).json({ status: await draftStatus() }); }
       return res.status(400).json({ error: 'Unknown action.' });
     }
