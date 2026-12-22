@@ -1,5 +1,5 @@
 // Keeps our orders in step with Square: unpaid holds, payments that arrived, and pickup states.
-import { listOrders, setOrderStatus } from './_store.js';
+import { listOrders, setOrderStatus, isTestOrder } from './_store.js';
 import * as square from './_square.js';
 import { todayYMD, addDays } from '../public/assets/core.js';
 
@@ -12,7 +12,7 @@ export const isLiveHold = (o, now = Date.now()) => o.status === 'awaiting' && o.
 // Does this order use up stock and a slot?
 // Test orders (placed in test mode) never use up real stock on the live site, and stay off its dashboard.
 const LIVE = process.env.VERCEL_ENV === 'production';
-export const isHiddenTest = o => LIVE && o.test === true;
+export const isHiddenTest = o => LIVE && (o.test === true || isTestOrder(o));
 
 export const countsTowardLimits = (o, now = Date.now()) => {
   if (isHiddenTest(o)) return false;

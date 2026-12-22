@@ -129,13 +129,14 @@ export async function savePhoto(name, buffer, contentType) {
 
 /* Orders */
 export const ORDER_STATUSES = ['new', 'ready', 'picked-up', 'cancelled'];
-const isTestOrder = o => /^test order/i.test(String(o && o.customer && o.customer.name || '').trim());
+export const isTestOrder = o => /^test order/i.test(String(o && o.customer && o.customer.name || '').trim());
 
 export async function saveOrder(order) { await sheets('orders.add', { order }); return order; }
 export async function ordersVersion() { return Number(await sheets('orders.version')) || 0; }
 export async function listOrders(fromDate) {
   const list = await sheets('orders.list', { from: fromDate || '' });
-  return (list || []).filter(o => o && !isTestOrder(o)).map(o => ({ ...o, status: o.status || 'new' }));
+  // Test orders are kept here; the live dashboard and live stock leave them out (see _payments.js).
+  return (list || []).filter(Boolean).map(o => ({ ...o, status: o.status || 'new' }));
 }
 export async function setOrderStatus(id, status) { return sheets('orders.status', { id, status }); }
 export async function deleteOrder(id) { return sheets('orders.delete', { id }); }
