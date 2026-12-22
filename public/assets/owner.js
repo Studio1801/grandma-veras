@@ -138,7 +138,7 @@ function changedAreas() {
   const out = [];
   if (S.content && S.live && normMenu(S.content.menu) !== normMenu(S.live.menu)) out.push('menu');
   if (S.hours && S.liveHours && normHours(S.hours) !== normHours(S.liveHours)) out.push('hours');
-  if (S.content && S.live && (JSON.stringify(S.content.copy) !== JSON.stringify(S.live.copy) || JSON.stringify(S.content.photos) !== JSON.stringify(S.live.photos))) out.push('site');
+  if (S.content && S.live && ((S.content.ordering || 'soon') !== (S.live.ordering || 'soon') || JSON.stringify(S.content.copy) !== JSON.stringify(S.live.copy) || JSON.stringify(S.content.photos) !== JSON.stringify(S.live.photos))) out.push('site');
   return out;
 }
 
@@ -1855,8 +1855,19 @@ function renderSite() {
   <div class="pg-head"><h1 class="pg-title">Website</h1></div>
   <p class="pg-lede">Every word and photo on the site, in the order the home page reads.</p>
   <div class="pg-cols">
-    <nav class="pg-index" aria-label="Parts of the website">${SITE.map((b, i) => `<a href="#ws-${b.id}"${i === 0 ? ' class="on"' : ''}>${esc(b.title)}</a>`).join('')}</nav>
+    <nav class="pg-index" aria-label="Parts of the website"><a href="#ws-ordering" class="on">Online ordering</a>${SITE.map(b => `<a href="#ws-${b.id}">${esc(b.title)}</a>`).join('')}</nav>
     <div class="pg-body set">
+      <section class="set-row" id="ws-ordering">
+        <div class="set-label"><h2>Online ordering</h2><p>While it says coming soon, the menu shows without order buttons, and customers are asked to call or text.</p></div>
+        <div class="set-fields">
+          <div class="f"><label class="lbl" for="ordering">On the website</label>
+            <select class="fld" id="ordering" data-ordering-pick>
+              <option value="soon"${S.content.ordering === 'on' ? '' : ' selected'}>Coming soon: menu only</option>
+              <option value="on"${S.content.ordering === 'on' ? ' selected' : ''}>Taking orders online</option>
+            </select>
+          </div>
+        </div>
+      </section>
       ${SITE.map(b => `<section class="set-row" id="ws-${b.id}">
         <div class="set-label"><h2>${esc(b.title)}</h2><p>${esc(b.about)}</p></div>
         <div class="set-fields">
@@ -1892,6 +1903,7 @@ V('site').addEventListener('input', e => {
   const t = e.target;
   if (t.matches('[data-grow]')) grow(t);
   if (t.dataset.copyKey) { S.content.copy[t.dataset.copyKey] = t.value; return queue('content'); }
+  if (t.matches('[data-ordering-pick]')) { S.content.ordering = t.value === 'on' ? 'on' : 'soon'; lpSiteBlock('ordering'); return queue('content'); }
   const slot = t.closest('[data-slot]');
   if (slot && t.dataset.slotField) { S.content.photos[slot.dataset.slot][t.dataset.slotField] = t.value; return queue('content'); }
   const tile = t.closest('[data-g]');
@@ -1997,7 +2009,7 @@ async function loadAll() {
 /* ---------- Live preview beside Menu and Website (desktop only) ---------- */
 // The website in a device frame. Edits are sent straight to it as he types, before they're even saved.
 const LP_DEV = { desktop: { w: 1280, h: 800, label: 'Computer' }, ipad: { w: 820, h: 1180, label: 'Tablet' }, phone: { w: 390, h: 844, label: 'Phone' } };
-const LP_SITE = { announce: ['/', 'top'], top: ['/', '.hero'], story: ['/', '#story'], menuhead: ['/', '#menu'], markets: ['/', '.markets'], insta: ['/', '.ig'], hourspage: ['/hours', 'top'], footer: ['/', '.site-foot'] };
+const LP_SITE = { ordering: ['/', '#menu'], announce: ['/', 'top'], top: ['/', '.hero'], story: ['/', '#story'], menuhead: ['/', '#menu'], markets: ['/', '.markets'], insta: ['/', '.ig'], hourspage: ['/hours', 'top'], footer: ['/', '.site-foot'] };
 const lpPref = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
 const lp = { on: lpPref('gv-lp', 'on') === 'on', dev: LP_DEV[lpPref('gv-lp-dev', 'desktop')] ? lpPref('gv-lp-dev', 'desktop') : 'desktop', page: '/', ready: false, last: '', target: null, el: null, timer: 0 };
 const lpWide = matchMedia('(min-width: 1200px)');

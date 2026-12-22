@@ -163,6 +163,7 @@ export function loadContent() {
 }
 
 export function applyContent(c) {
+  document.documentElement.dataset.ordering = c.ordering === 'on' ? 'on' : 'soon';
   document.querySelectorAll('[data-copy]').forEach(el => {
     const v = (c.copy && c.copy[el.dataset.copy]) ?? '';
     el.innerHTML = el.dataset.format === 'paras' ? fmtParas(v) : fmtCopy(v);

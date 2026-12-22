@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { getHours, clean, readBody, listOrders } from './_store.js';
+import { getHours, getContent, clean, readBody, listOrders } from './_store.js';
 import { getMenu, createOrder } from './_data.js';
 import { itemIdOf, priceLine, pickupSpots, spotWindow, upcomingDates, prettyDate, stockFor, pickupSlots, slotSettings, fmtTime, pickupRange, rangeLabel } from '../public/assets/core.js';
 
@@ -71,10 +71,12 @@ export default async function handler(req, res) {
   let hours;
   const wantDate = clean(body.date, 10);
   if (/^\d{4}-\d{2}-\d{2}$/.test(wantDate)) dayOrders(wantDate).catch(() => {});
-  try { [menu, hours] = await Promise.all([getMenu(), getHours()]); } catch (err) {
+  let content;
+  try { [menu, hours, content] = await Promise.all([getMenu(), getHours(), getContent()]); } catch (err) {
     console.error('menu or hours read failed', err);
     return res.status(500).json({ error: 'We could not take the order right now. Please call 240-994-6434.' });
   }
+  if (content.ordering !== 'on') return res.status(403).json({ error: 'Online ordering is coming soon. For now, please call 240-994-6434.' });
   for (const line of Array.isArray(body.items) ? body.items.slice(0, 60) : []) {
     const priced = priceLine(String(line.key || ''), String(line.size || ''), line.qty, menu, String(line.serve || ''));
     if (priced) items.push(priced);

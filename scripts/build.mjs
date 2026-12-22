@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { MENU, priceText, money, DEFAULT_COPY as C, DEFAULT_PHOTOS as P, fmtCopy, fmtParas } from '../public/assets/core.js';
+import { MENU, priceText, money, DEFAULT_COPY as C, DEFAULT_PHOTOS as P, DEFAULT_CONTENT, fmtCopy, fmtParas } from '../public/assets/core.js';
 import { ORNAMENT, sheetsHTML, goodsHTML } from '../public/assets/render.js';
 
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -27,6 +27,8 @@ const slot = (file, alt, note, cls = '', opts = {}) => `<figure class="slot ${cl
   <figcaption class="slot-note" aria-hidden="true"><b>Photo needed</b>${esc(note)}</figcaption>
 </figure>`;
 
+// While online ordering is "coming soon", the order links say "See the menu" instead (CSS picks one by <html data-ordering>).
+const ORDER_TEXT = '<span class="if-on">Order for pickup</span><span class="if-soon">See the menu</span>';
 const arrow = (href, text, cls = '') => `<a class="arrow-link ${cls}" href="${href}">${text}<span class="arrow" aria-hidden="true"></span></a>`;
 
 const header = current => {
@@ -38,13 +40,13 @@ const header = current => {
       ${link('/#menu', 'Menu')}
       ${link('/hours', 'Hours and markets')}
       ${link('/#story', 'Our story')}
-      <a class="nav-order" href="/#menu">Order for pickup</a>
+      <a class="nav-order" href="/#menu">${ORDER_TEXT}</a>
     </nav>
     <a class="brand" href="/" aria-label="Grandma Vera's Bakery, home">
       <img class="mark" src="/logo.png" width="290" height="238" alt="">
       <span class="brand-name">Grandma Vera's <span>Bakery</span></span>
     </a>
-    ${arrow('/#menu', 'Order for pickup', 'head-order')}
+    ${arrow('/#menu', ORDER_TEXT, 'head-order')}
   </div>
 </header>`;
 };
@@ -79,13 +81,13 @@ const footer = `<footer class="site-foot">
 </footer>`;
 
 const page = ({ path, title, description, body, scripts = ['site.js'], styles = ['site.css'], noindex = false, bare = false }) => `<!doctype html>
-<html lang="en">
+<html lang="en" data-ordering="${DEFAULT_CONTENT.ordering}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
-${noindex ? '<meta name="robots" content="noindex, nofollow">' : `<link rel="canonical" href="https://grandma-veras-bakery.vercel.app${path === '/' ? '' : path}">`}
+${noindex ? '<meta name="robots" content="noindex, nofollow">' : `<link rel="canonical" href="https://www.grandmaveras.com${path === '/' ? '' : path}">`}
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:type" content="website">
@@ -114,7 +116,7 @@ ${bare ? '' : footer}
 const home = page({
   path: '/',
   title: "Grandma Vera's Bakery | Rockville, MD",
-  description: "Family recipes since 1994. Empanadas, Brazilian cheese bread, scones, soups and fresh pressed juice. Order online for pickup at our Rockville kitchen or at the Kensington and Bethesda farmers markets.",
+  description: "Family recipes since 1994. Empanadas, Brazilian cheese bread, scones, soups and fresh pressed juice. Order ahead for pickup at our Rockville kitchen or at the Kensington and Bethesda farmers markets.",
   scripts: ['site.js', 'cart.js'],
   body: `<section class="hero" aria-labelledby="hero-title">
   <div class="hero-art" aria-hidden="true">
@@ -135,7 +137,7 @@ const home = page({
     <p class="hand-note hero-since" data-copy="heroSince">${fmtCopy(C.heroSince)}</p>
     <h1 id="hero-title" data-copy="heroTitle">${fmtCopy(C.heroTitle)}</h1>
     <p class="hero-sub" data-copy="heroSub">${fmtCopy(C.heroSub)}</p>
-    ${arrow('/#menu', 'Order for pickup')}
+    ${arrow('/#menu', ORDER_TEXT)}
   </div>
   <a class="hero-down" href="/#story">how it all started ${ARROW}</a>
 </section>
@@ -146,7 +148,7 @@ const home = page({
       <div class="today-label" data-today-label>Today</div>
       <p class="today-text" data-today-text>Kitchen pickup Monday to Friday, 9 AM to 2 PM.</p>
     </div>
-    <a class="btn light" href="/#menu">Order for pickup</a>
+    <a class="btn light" href="/#menu">${ORDER_TEXT}</a>
   </div>
 </section>
 
@@ -177,8 +179,9 @@ const home = page({
     <header class="board-head">
       <p class="board-kicker" data-copy="menuKicker">${fmtCopy(C.menuKicker)}</p>
       <h2 class="sec-head" data-copy="menuTitle">${fmtCopy(C.menuTitle)}</h2>
-      <p data-copy="menuIntro">${fmtCopy(C.menuIntro)}</p>
-      <ol class="how">
+      <p class="if-on" data-copy="menuIntro">${fmtCopy(C.menuIntro)}</p>
+      <p class="soon-note if-soon">Online ordering is coming soon. For now, call or text <a href="tel:+12409946434">${PHONE}</a> to order, or come see us at the market.</p>
+      <ol class="how if-on">
         <li><b>1</b>Tap <span class="plus-chip" aria-hidden="true">+</span> to add</li>
         <li><b>2</b>Pick a spot and a day</li>
         <li><b>3</b>Pay when you pick up</li>
@@ -365,7 +368,7 @@ const notFound = page({
   <h1>This one didn't rise.</h1>
   <p>We could not find that page. It may have moved, or the link has a typo.</p>
   <a class="btn" href="/">Back to the bakery</a>
-  <p style="margin-top:22px">${arrow('/#menu', 'Or start an order')}</p>
+  <p style="margin-top:22px">${arrow('/#menu', '<span class="if-on">Or start an order</span><span class="if-soon">Or see the menu</span>')}</p>
 </div></section>`
 });
 

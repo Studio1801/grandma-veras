@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-ordering="soon">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Grandma Vera's Bakery | Rockville, MD</title>
-<meta name="description" content="Family recipes since 1994. Empanadas, Brazilian cheese bread, scones, soups and fresh pressed juice. Order online for pickup at our Rockville kitchen or at the Kensington and Bethesda farmers markets.">
-<link rel="canonical" href="https://grandma-veras-bakery.vercel.app">
+<meta name="description" content="Family recipes since 1994. Empanadas, Brazilian cheese bread, scones, soups and fresh pressed juice. Order ahead for pickup at our Rockville kitchen or at the Kensington and Bethesda farmers markets.">
+<link rel="canonical" href="https://www.grandmaveras.com">
 <meta property="og:title" content="Grandma Vera's Bakery | Rockville, MD">
-<meta property="og:description" content="Family recipes since 1994. Empanadas, Brazilian cheese bread, scones, soups and fresh pressed juice. Order online for pickup at our Rockville kitchen or at the Kensington and Bethesda farmers markets.">
+<meta property="og:description" content="Family recipes since 1994. Empanadas, Brazilian cheese bread, scones, soups and fresh pressed juice. Order ahead for pickup at our Rockville kitchen or at the Kensington and Bethesda farmers markets.">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#2f4b3c">
 <link rel="icon" href="/favicon-64.png" sizes="64x64" type="image/png">
@@ -16,9 +16,9 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preload" href="https://cdn.jsdelivr.net/npm/@fontsource/alegreya@5.3.1/files/alegreya-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="https://cdn.jsdelivr.net/npm/@fontsource/alegreya@5.3.1/files/alegreya-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/site.css?v=mxy1j1cm">
-<script type="module" src="/assets/site.js?v=mxy1j1cm"></script>
-<script type="module" src="/assets/cart.js?v=mxy1j1cm"></script>
+<link rel="stylesheet" href="/assets/site.css?v=mxy26r07">
+<script type="module" src="/assets/site.js?v=mxy26r07"></script>
+<script type="module" src="/assets/cart.js?v=mxy26r07"></script>
 </head>
 <body>
 <div class="announce" data-announce hidden><p></p></div>
@@ -29,13 +29,13 @@
       <a href="/#menu">Menu</a>
       <a href="/hours">Hours and markets</a>
       <a href="/#story">Our story</a>
-      <a class="nav-order" href="/#menu">Order for pickup</a>
+      <a class="nav-order" href="/#menu"><span class="if-on">Order for pickup</span><span class="if-soon">See the menu</span></a>
     </nav>
     <a class="brand" href="/" aria-label="Grandma Vera's Bakery, home">
       <img class="mark" src="/logo.png" width="290" height="238" alt="">
       <span class="brand-name">Grandma Vera's <span>Bakery</span></span>
     </a>
-    <a class="arrow-link head-order" href="/#menu">Order for pickup<span class="arrow" aria-hidden="true"></span></a>
+    <a class="arrow-link head-order" href="/#menu"><span class="if-on">Order for pickup</span><span class="if-soon">See the menu</span><span class="arrow" aria-hidden="true"></span></a>
   </div>
 </header>
 <main id="main">
@@ -58,7 +58,7 @@
     <p class="hand-note hero-since" data-copy="heroSince">since 1994</p>
     <h1 id="hero-title" data-copy="heroTitle">Vera's recipes,<br>still baked by <em>family</em>.</h1>
     <p class="hero-sub" data-copy="heroSub">Empanadas, cheese bread, scones and fresh pressed juice. Order ahead and pick up in Rockville, or come find us at the market on the weekend.</p>
-    <a class="arrow-link " href="/#menu">Order for pickup<span class="arrow" aria-hidden="true"></span></a>
+    <a class="arrow-link " href="/#menu"><span class="if-on">Order for pickup</span><span class="if-soon">See the menu</span><span class="arrow" aria-hidden="true"></span></a>
   </div>
   <a class="hero-down" href="/#story">how it all started <svg class="hand-arrow" viewBox="0 0 40 34" aria-hidden="true"><path d="M3 4c9-2 19 0 25 7s7 13 6 19" /><path d="M27 24l7 7 4-9" /></svg></a>
 </section>
@@ -69,7 +69,7 @@
       <div class="today-label" data-today-label>Today</div>
       <p class="today-text" data-today-text>Kitchen pickup Monday to Friday, 9 AM to 2 PM.</p>
     </div>
-    <a class="btn light" href="/#menu">Order for pickup</a>
+    <a class="btn light" href="/#menu"><span class="if-on">Order for pickup</span><span class="if-soon">See the menu</span></a>
   </div>
 </section>
 
@@ -100,8 +100,9 @@
     <header class="board-head">
       <p class="board-kicker" data-copy="menuKicker">The menu</p>
       <h2 class="sec-head" data-copy="menuTitle">Order ahead, pick up fresh.</h2>
-      <p data-copy="menuIntro">Choose what you'd like right here and collect it at our Rockville kitchen or at the market. Nothing is charged online.</p>
-      <ol class="how">
+      <p class="if-on" data-copy="menuIntro">Choose what you'd like right here and collect it at our Rockville kitchen or at the market. Nothing is charged online.</p>
+      <p class="soon-note if-soon">Online ordering is coming soon. For now, call or text <a href="tel:+12409946434">240-994-6434</a> to order, or come see us at the market.</p>
+      <ol class="how if-on">
         <li><b>1</b>Tap <span class="plus-chip" aria-hidden="true">+</span> to add</li>
         <li><b>2</b>Pick a spot and a day</li>
         <li><b>3</b>Pay when you pick up</li>

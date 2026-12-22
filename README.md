@@ -52,3 +52,9 @@ Data lives in the Google Sheet "Grandma Vera's Bakery - Website Data" (tabs Orde
 - His password is stored in the sheet's Store tab under `owner_auth`, as a salted scrypt hash, never as plain text. He can change it under Website, Your password.
 - If he forgets it: delete the `owner_auth` value in the Store tab, and the starter password works again so he can pick a new one.
 - `OWNER_PASSWORD` and the private link key `OWNER_LINK_KEY` still work as Studio 1801's own way in. `OWNER_PASSWORD_2` is no longer used.
+
+## Online ordering switch
+
+- Website tab, "Online ordering": "Coming soon: menu only" (the default) or "Taking orders online". It is saved with the content and goes live on Publish.
+- Coming soon hides the + buttons, the order bar and checkout, swaps "Order for pickup" links to "See the menu", and shows a call or text line above the menu. `/api/order` also refuses orders while it is off.
+- Turn it on once payments are sorted (Square is planned; see `api/_data.js` and `api/_square.js`).

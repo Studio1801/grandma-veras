@@ -665,3 +665,11 @@ html.cart-open { overflow: hidden; }
 .rv-back { margin: 18px 0 0; font-size: 15px; }
 .rv-back a { color: #2f4b3c; }
 .rv-copied { margin: 10px 0 0; font-size: 14.5px; color: #64594f; }
+
+/* Online ordering "coming soon": the menu stays, the order buttons and checkout go away. */
+[data-ordering="soon"] .if-on, [data-ordering="on"] .if-soon { display: none !important; }
+[data-ordering="soon"] .dish-add, [data-ordering="soon"] .picker, [data-ordering="soon"] .dish-count,
+[data-ordering="soon"] .order-bar, [data-ordering="soon"] .drawer, [data-ordering="soon"] .drawer-shade { display: none !important; }
+.soon-note { margin: 18px auto 10px !important; max-width: 30em; font: italic 400 19px/1.45 var(--serif); color: var(--cocoa) !important; }
+.soon-note a { color: inherit; text-underline-offset: 3px; white-space: nowrap; }
+[data-ordering="soon"] .dish { padding-right: 0; }
