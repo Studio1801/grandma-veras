@@ -10,14 +10,19 @@ const GRACE_MS = 2 * 60 * 1000; // a payment that lands just as the hold ends st
 export const isLiveHold = (o, now = Date.now()) => o.status === 'awaiting' && o.square && Date.parse(o.square.holdUntil) > now;
 
 // Does this order use up stock and a slot?
+// Test orders (placed in test mode) never use up real stock on the live site, and stay off its dashboard.
+const LIVE = process.env.VERCEL_ENV === 'production';
+export const isHiddenTest = o => LIVE && o.test === true;
+
 export const countsTowardLimits = (o, now = Date.now()) => {
+  if (isHiddenTest(o)) return false;
   if (o.status === 'cancelled' || o.status === 'expired') return false;
   if (o.status === 'awaiting') return isLiveHold(o, now);
   return true;
 };
 
 // Orders that are unpaid, or not yet confirmed as paid, are not shown on the dashboard.
-export const isVisible = o => o.status !== 'awaiting' && o.status !== 'expired';
+export const isVisible = o => o.status !== 'awaiting' && o.status !== 'expired' && !isHiddenTest(o);
 
 // Squares one waiting order with Square: paid → New; hold over and still unpaid → Expired (link deleted).
 export async function settleOne(o, now = Date.now()) {
