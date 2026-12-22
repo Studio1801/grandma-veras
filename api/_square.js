@@ -1,30 +1,188 @@
-// Square connection: placeholder only. Not built, and it may never ship.
+// Square connection: online payment through a Square checkout page, and order status kept in step with
+// Nathaniel's Square app.
 //
-// The idea, if Nathaniel wants it later:
-// 1. Menu and prices read from his Square catalog (Catalog API), so he changes them in Square
-//    instead of our Menu tab. getMenu() below would map catalog items and variations into
-//    our { group, blurb, items: [{ id, name, desc, sizes: [{ id, label, price }] }] } shape.
-// 2. Online orders sent into his Square (Orders API), so they sit next to his in-person sales.
-//    Card payment through Square would be a separate step after that.
+// How it fits together (full plan in the "Square checkout plan" doc):
+// - Our site checks every rule (stock, slots, notice, pickup hours) and prices from our own menu.
+// - createPaymentLink() hands the finished order to Square, which hosts the card page.
+// - Square tells us when it is paid (webhook, or we ask with getOrder()), and the order becomes New.
+// - Ready and Picked up are pushed to Square with setPickupState(), and come back from Square by webhook.
 //
-// Rules for a real connection:
-// - Never ask for or store his Square password. Use his own authorization: OAuth, or an
-//   access token he creates himself in the Square Developer dashboard.
-// - Test everything in Square's sandbox first.
-// - Square card payments carry normal card processing fees.
+// Settings (Vercel environment variables, never in code):
+//   SQUARE_ENV            sandbox | production
+//   SQUARE_ACCESS_TOKEN   the token for that environment (secret)
+//   SQUARE_LOCATION_ID    which Square location the orders belong to
+//   SQUARE_WEBHOOK_KEY    signature key from the webhook subscription (secret), to trust Square's messages
+//   SQUARE_MOCK=1         local testing only: a fake Square that pays instantly, no network
 //
-// Not yet confirmed (do not guess):
-// - How a new online order alerts him inside Square (POS app, dashboard, or a printer ticket).
-// - Whether item photos and sold out switches sync cleanly both ways through Square.
+// Rules: never ask for or store his Square password, and never send card numbers through our server.
 
-export function isConnected() {
-  return false;
+import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
+
+const VERSION = '2025-10-16';
+const env = () => (process.env.SQUARE_ENV === 'production' ? 'production' : 'sandbox');
+const base = () => (env() === 'production' ? 'https://connect.squareup.com' : 'https://connect.squareupsandbox.com');
+const MOCK = () => process.env.SQUARE_MOCK === '1';
+
+export const isConnected = () => MOCK() || Boolean(process.env.SQUARE_ACCESS_TOKEN && process.env.SQUARE_LOCATION_ID);
+export const mode = () => (MOCK() ? 'mock' : env());
+
+async function call(method, path, body) {
+  const r = await fetch(base() + path, {
+    method,
+    headers: {
+      Authorization: `Bearer ${process.env.SQUARE_ACCESS_TOKEN}`,
+      'Square-Version': VERSION,
+      'Content-Type': 'application/json'
+    },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const detail = (data.errors || []).map(e => `${e.code}: ${e.detail || ''}`).join('; ') || r.status;
+    const err = new Error(`Square ${method} ${path} failed: ${detail}`);
+    err.status = r.status;
+    throw err;
+  }
+  return data;
 }
 
+const cents = dollars => Math.round(Number(dollars) * 100);
+
+// Pickup time as an RFC 3339 time in Rockville (Eastern), e.g. 2026-12-26T10:00:00-05:00.
+function easternTime(date, time) {
+  const [y, m, d] = date.split('-').map(Number);
+  const [hh, mm] = (time || '12:00').split(':').map(Number);
+  const guess = Date.UTC(y, m - 1, d, hh, mm);
+  const tz = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', timeZoneName: 'shortOffset' }).formatToParts(new Date(guess)).find(p => p.type === 'timeZoneName').value;
+  const off = (tz.match(/GMT([+-]\d+)/) || [, '-5'])[1];
+  const sign = off.startsWith('-') ? '-' : '+';
+  const abs = String(Math.abs(Number(off))).padStart(2, '0');
+  return `${date}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00${sign}${abs}:00`;
+}
+
+// Phone in the +1 form Square expects, or nothing if it cannot be made one.
+function e164(phone) {
+  const d = String(phone || '').replace(/\D/g, '');
+  if (d.length === 10) return '+1' + d;
+  if (d.length === 11 && d.startsWith('1')) return '+' + d;
+  return undefined;
+}
+
+// Line name as Nathaniel will read it on his Square app: "Empanadas, Chorizo and rice, Large".
+const lineName = i => [i.name, i.size].filter(Boolean).join(', ').slice(0, 500);
+
+// Creates the Square checkout page for an order that already passed every check.
+// Returns { url, linkId, squareOrderId }.
+export async function createPaymentLink(order, { origin }) {
+  if (MOCK()) {
+    const id = 'mock-' + order.id;
+    return { url: `${origin}/thanks?o=${order.id}&mock=1`, linkId: 'link-' + id, squareOrderId: id };
+  }
+  const recipient = {
+    display_name: order.customer.name,
+    ...(e164(order.customer.phone) ? { phone_number: e164(order.customer.phone) } : {}),
+    ...(order.customer.email ? { email_address: order.customer.email } : {})
+  };
+  const pickupNote = [order.pickup.place, order.notes].filter(Boolean).join('. ').slice(0, 500);
+  const body = {
+    idempotency_key: order.id,
+    order: {
+      location_id: process.env.SQUARE_LOCATION_ID,
+      reference_id: order.id,
+      line_items: order.items.map(i => ({
+        name: lineName(i),
+        quantity: String(i.qty),
+        base_price_money: { amount: cents(i.price), currency: 'USD' },
+        ...(i.serve ? { note: i.serve === 'frozen' ? 'Frozen' : 'Hot' } : {})
+      })),
+      fulfillments: [{
+        type: 'PICKUP',
+        state: 'PROPOSED',
+        pickup_details: {
+          recipient,
+          schedule_type: 'SCHEDULED',
+          pickup_at: easternTime(order.pickup.date, order.pickup.time),
+          ...(pickupNote ? { note: pickupNote } : {})
+        }
+      }]
+    },
+    checkout_options: {
+      redirect_url: `${origin}/thanks?o=${order.id}`,
+      ask_for_shipping_address: false
+    },
+    pre_populated_data: {
+      ...(order.customer.email ? { buyer_email: order.customer.email } : {}),
+      ...(e164(order.customer.phone) ? { buyer_phone_number: e164(order.customer.phone) } : {})
+    },
+    payment_note: `Grandma Vera's online order ${order.id}`
+  };
+  const data = await call('POST', '/v2/online-checkout/payment-links', body);
+  const link = data.payment_link || {};
+  return { url: link.url || link.long_url, linkId: link.id, squareOrderId: link.order_id };
+}
+
+// Removes an unpaid payment link, so it can no longer be paid. A link that is already gone is fine.
+export async function deletePaymentLink(linkId) {
+  if (MOCK() || !linkId) return;
+  try { await call('DELETE', `/v2/online-checkout/payment-links/${linkId}`); } catch (err) { if (err.status !== 404) throw err; }
+}
+
+export async function getOrder(squareOrderId) {
+  if (MOCK()) return { id: squareOrderId, state: 'OPEN', paid: true, fulfillmentState: 'PROPOSED' };
+  const { order } = await call('GET', `/v2/orders/${squareOrderId}`);
+  return summarize(order);
+}
+
+// The few facts we need from a Square order.
+function summarize(o) {
+  const due = o.net_amount_due_money ? o.net_amount_due_money.amount : null;
+  const total = o.total_money ? o.total_money.amount : 0;
+  const tendered = (o.tenders || []).reduce((n, t) => n + (t.amount_money ? t.amount_money.amount : 0), 0);
+  const refunded = (o.refunds || []).filter(r => r.status !== 'FAILED' && r.status !== 'REJECTED').reduce((n, r) => n + (r.amount_money ? r.amount_money.amount : 0), 0);
+  const f = (o.fulfillments || [])[0] || {};
+  return {
+    id: o.id,
+    version: o.version,
+    state: o.state,
+    paid: total > 0 && (due === 0 || tendered >= total),
+    refunded: refunded / 100,
+    fully_refunded: total > 0 && refunded >= total,
+    fulfillmentUid: f.uid,
+    fulfillmentState: f.state || null
+  };
+}
+
+// Our status → Square's pickup state, and back.
+const TO_SQUARE = { ready: 'PREPARED', 'picked-up': 'COMPLETED', cancelled: 'CANCELED' };
+export function statusFromSquare(s) {
+  if (s.state === 'CANCELED' || s.fulfillmentState === 'CANCELED' || s.fulfillmentState === 'FAILED' || s.fully_refunded) return 'cancelled';
+  if (s.state === 'COMPLETED' || s.fulfillmentState === 'COMPLETED') return 'picked-up';
+  if (s.fulfillmentState === 'PREPARED') return 'ready';
+  return s.paid ? 'new' : 'awaiting';
+}
+
+// Sets the pickup state in Square to match our status. Cancelling a paid order is done in Square (with the refund).
+export async function setPickupState(squareOrderId, status) {
+  const target = TO_SQUARE[status];
+  if (MOCK() || !target || status === 'cancelled') return;
+  const s = await getOrder(squareOrderId);
+  if (s.fulfillmentState === target || !s.fulfillmentUid) return;
+  if (s.state === 'COMPLETED' || s.state === 'CANCELED') return; // finished orders are frozen in Square
+  const order = { location_id: process.env.SQUARE_LOCATION_ID, version: s.version, fulfillments: [{ uid: s.fulfillmentUid, state: target }] };
+  if (target === 'COMPLETED') order.state = 'COMPLETED';
+  await call('PUT', `/v2/orders/${squareOrderId}`, { idempotency_key: randomUUID(), order });
+}
+
+// Square signs each webhook: base64 HMAC-SHA256 of (notification URL + raw body) with the signature key.
+export function webhookIsGenuine(signature, rawBody, notificationUrl) {
+  const key = process.env.SQUARE_WEBHOOK_KEY;
+  if (!key || !signature) return false;
+  const want = createHmac('sha256', key).update(notificationUrl + rawBody).digest('base64');
+  const a = Buffer.from(want), b = Buffer.from(String(signature));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+// Menu from Square's item list is not used: the menu and prices stay in our dashboard.
 export async function getMenu() {
-  throw new Error('Square is not connected yet.');
-}
-
-export async function createOrder() {
-  throw new Error('Square is not connected yet.');
+  throw new Error('The menu comes from the dashboard, not from Square.');
 }

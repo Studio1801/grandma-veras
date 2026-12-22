@@ -1,5 +1,7 @@
 import { randomInt } from 'node:crypto';
-import { getHours, getContent, clean, readBody, listOrders } from './_store.js';
+import { getHours, getContent, clean, readBody, listOrders, checkPassword } from './_store.js';
+import * as square from './_square.js';
+import { HOLD_MINUTES, countsTowardLimits, sweep } from './_payments.js';
 import { getMenu, createOrder } from './_data.js';
 import { itemIdOf, priceLine, pickupSpots, spotWindow, upcomingDates, prettyDate, stockFor, pickupSlots, slotSettings, fmtTime, pickupRange, rangeLabel } from '../public/assets/core.js';
 
@@ -14,7 +16,7 @@ const dayOrders = date => { if (!dayMemo.has(date)) dayMemo.set(date, listOrders
 async function itemUsage(date) {
   const used = {};
   for (const o of await dayOrders(date)) {
-    if (o.pickup.date !== date || o.status === 'cancelled') continue;
+    if (o.pickup.date !== date || !countsTowardLimits(o)) continue;
     for (const i of o.items || []) used[itemIdOf(i.key || i.itemId || '')] = (used[itemIdOf(i.key || i.itemId || '')] || 0) + i.qty;
   }
   return used;
@@ -24,7 +26,7 @@ async function itemUsage(date) {
 async function slotCounts(date, spotId) {
   const counts = {};
   for (const o of await dayOrders(date)) {
-    if (o.pickup.date !== date || o.pickup.spot !== spotId || o.status === 'cancelled' || !o.pickup.time) continue;
+    if (o.pickup.date !== date || o.pickup.spot !== spotId || !countsTowardLimits(o) || !o.pickup.time) continue;
     counts[o.pickup.time] = (counts[o.pickup.time] || 0) + 1;
   }
   return counts;
@@ -40,6 +42,7 @@ export default async function handler(req, res) {
     const spot = clean(req.query && req.query.spot, 40);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !spot) return res.status(400).json({ error: 'Pick a spot and a day.' });
     try {
+      await sweep().catch(err => console.error('sweep failed', err.message));
       const [hours, menu] = await Promise.all([getHours(), getMenu(), dayOrders(date)]);
       const { max } = slotSettings(hours);
       const slots = pickupSlots(hours, spot, date);
@@ -76,7 +79,17 @@ export default async function handler(req, res) {
     console.error('menu or hours read failed', err);
     return res.status(500).json({ error: 'We could not take the order right now. Please call 240-994-6434.' });
   }
-  if (content.ordering !== 'on') return res.status(403).json({ error: 'Online ordering is coming soon. For now, please call 240-994-6434.' });
+  // While ordering says "coming soon", only someone signed in to the dashboard can place a test order.
+  const tester = content.ordering !== 'on' && Boolean(await checkPassword(req.headers['x-owner-password']));
+  if (content.ordering !== 'on' && !tester) return res.status(403).json({ error: 'Online ordering is coming soon. For now, please call 240-994-6434.' });
+
+  // How the customer pays: online through Square, at pickup, or their choice (content.payment).
+  const payMode = ['online', 'pickup', 'both'].includes(content.payment) ? content.payment : 'both';
+  let pay = payMode === 'both' ? (body.pay === 'pickup' ? 'pickup' : 'online') : payMode;
+  if (pay === 'online' && !square.isConnected()) {
+    if (payMode === 'both') pay = 'pickup';
+    else return res.status(503).json({ error: 'Online payment is not available right now. Please call 240-994-6434 to order.' });
+  }
   for (const line of Array.isArray(body.items) ? body.items.slice(0, 60) : []) {
     const priced = priceLine(String(line.key || ''), String(line.size || ''), line.qty, menu, String(line.serve || ''));
     if (priced) items.push(priced);
@@ -146,8 +159,8 @@ export default async function handler(req, res) {
   const order = {
     id: makeId(),
     createdAt: new Date().toISOString(),
-    status: 'new',
-    payment: 'Pay at pickup',
+    status: pay === 'online' ? 'awaiting' : 'new',
+    payment: pay === 'online' ? 'Paid online' : 'Pay at pickup',
     customer: { name, phone, ...(email ? { email } : {}) },
     pickup: {
       spot: spot.id,
@@ -163,12 +176,31 @@ export default async function handler(req, res) {
     notes
   };
 
+  if (tester) order.test = true;
+
+  // Pay online: Square makes the checkout page first; the order is saved holding its stock and slot
+  // for HOLD_MINUTES, and becomes New once Square says it is paid.
+  let payUrl = '';
+  if (pay === 'online') {
+    const origin = `https://${req.headers['x-forwarded-host'] || req.headers.host}`;
+    try {
+      const link = await square.createPaymentLink(order, { origin });
+      payUrl = link.url;
+      order.square = { orderId: link.squareOrderId, linkId: link.linkId, holdUntil: new Date(Date.now() + HOLD_MINUTES * 60000).toISOString(), env: square.mode() };
+    } catch (err) {
+      console.error('square link failed', err.message);
+      return res.status(502).json({ error: 'Online payment is down right now. Please call 240-994-6434 to order.' });
+    }
+  }
+
   try {
     await createOrder(order);
   } catch (err) {
     console.error('order save failed', err);
+    if (order.square) await square.deletePaymentLink(order.square.linkId).catch(() => {});
     return res.status(500).json({ error: 'We could not take the order right now. Please call 240-994-6434.' });
   }
 
+  if (payUrl) return res.status(200).json({ id: order.id, payUrl });
   return res.status(200).json(order);
 }

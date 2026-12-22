@@ -81,7 +81,7 @@ const footer = `<footer class="site-foot">
 </footer>`;
 
 const page = ({ path, title, description, body, scripts = ['site.js'], styles = ['site.css'], noindex = false, bare = false }) => `<!doctype html>
-<html lang="en" data-ordering="${DEFAULT_CONTENT.ordering}">
+<html lang="en" data-ordering="${DEFAULT_CONTENT.ordering}" data-payment="${DEFAULT_CONTENT.payment}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -184,7 +184,7 @@ const home = page({
       <ol class="how if-on">
         <li><b>1</b>Tap <span class="plus-chip" aria-hidden="true">+</span> to add</li>
         <li><b>2</b>Pick a spot and a day</li>
-        <li><b>3</b>Pay when you pick up</li>
+        <li><b>3</b><span class="if-pay-pickup">Pay when you pick up</span><span class="if-pay-online">Pay online, pick up fresh</span><span class="if-pay-both">Pay online or at pickup</span></li>
       </ol>
       <p class="hand-note board-flag" data-copy="menuFlag" data-hide-empty${C.menuFlag ? '' : ' hidden'}>${fmtCopy(C.menuFlag)}</p>
     </header>
@@ -327,12 +327,12 @@ const privacy = page({
   <p>Grandma Vera's Bakery is a small family business in Rockville, Maryland. This page explains what we collect when you order through this website and what we do with it.</p>
   <h2>What we collect</h2>
   <ul>
-    <li>Your name and phone number, so we know whose order it is and can reach you about it.</li>
+    <li>Your name and phone number, so we know whose order it is and can reach you about it, and your email if you give it.</li>
     <li>What you ordered, where and when you plan to pick it up, and any note you add.</li>
   </ul>
-  <p>We do not take payment on this website, so we never see your card details here.</p>
+  <p>When you pay online, you pay on Square's own secure page. Square handles your card details, and we never see them.</p>
   <h2>How we use it</h2>
-  <p>Only to prepare your order and contact you about it. We do not sell or share your details, and we do not send marketing messages unless you ask us to.</p>
+  <p>Only to prepare your order and contact you about it. When you pay online, your order, name and contact details go to Square so it can take the payment and send your receipt. We do not sell your details or share them with anyone else, and we do not send marketing messages unless you ask us to.</p>
   <h2>How long we keep it</h2>
   <p>We keep order records for up to a year so we can help with any question about a past order, then delete them.</p>
   <h2>Cookies</h2>
@@ -349,7 +349,7 @@ const terms = page({
   <h2>Ordering</h2>
   <p>Orders placed on this website are for pickup only. We do not deliver. Please order at least one day ahead.</p>
   <h2>Paying</h2>
-  <p>You pay when you pick up your order. Prices are those listed on the day you collect.</p>
+  <p>Depending on what the order page offers, you pay online when you order, or when you pick up. Online payments are taken by Square on its own secure page, and Square sends your receipt. If we cancel an order you paid online, we refund it to your card.</p>
   <h2>Changes and cancellations</h2>
   <p>If you need to change or cancel an order, call us at <a href="tel:+12409946434">${PHONE}</a> as early as you can. If we cannot fill an order, we will call you.</p>
   <h2>Pickup</h2>
@@ -378,6 +378,12 @@ const review = page({
   body: `<section class="rv-page"><a class="rv-logo" href="/"><img src="/logo.png" width="290" height="238" alt="Grandma Vera's Bakery"></a><div class="rv-card" data-review><p class="rv-lede">Loading\u2026</p></div></section>`
 });
 
-const pages = { 'review.html': review, 'index.html': home, 'hours.html': hours, 'owner.html': owner, 'privacy.html': privacy, 'terms.html': terms, '404.html': notFound };
+const thanks = page({
+  path: '/thanks', title: "Thank you | Grandma Vera's Bakery", description: "Your order from Grandma Vera's Bakery.",
+  scripts: ['thanks.js'], noindex: true,
+  body: `<section class="thanks-page"><div class="wrap"><div class="ticket-wrap" data-thanks aria-live="polite"><p class="thanks-wait"><span class="thanks-dot" aria-hidden="true"></span>Loading your order\u2026</p></div></div></section>`
+});
+
+const pages = { 'thanks.html': thanks, 'review.html': review, 'index.html': home, 'hours.html': hours, 'owner.html': owner, 'privacy.html': privacy, 'terms.html': terms, '404.html': notFound };
 for (const [name, html] of Object.entries(pages)) writeFileSync(join(out, name), html);
 console.log('built', Object.keys(pages).join(', '));

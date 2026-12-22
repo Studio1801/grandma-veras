@@ -1,6 +1,9 @@
 import { ORDER_STATUSES, requireOwner, readBody, ordersVersion } from './_store.js';
 import { getOrders, updateOrderStatus, removeOrder } from './_data.js';
 import { todayYMD, addDays } from '../public/assets/core.js';
+import * as square from './_square.js';
+import { sweep, isVisible } from './_payments.js';
+import { listOrders } from './_store.js';
 
 // Owner only: see orders, change their status, or delete one for good.
 export default async function handler(req, res) {
@@ -8,10 +11,12 @@ export default async function handler(req, res) {
   if (!(await requireOwner(req, res))) return;
   if (req.method === 'GET') {
     try {
+      // Online orders waiting on payment are settled with Square about once a minute.
+      await sweep().catch(err => console.error('sweep failed', err.message));
       // The dashboard checks often; when nothing changed it gets a tiny answer.
       const v = await ordersVersion();
       if (req.query && req.query.v && Number(req.query.v) === v) return res.status(200).json({ same: true, v });
-      const orders = await getOrders(addDays(todayYMD(), -30));
+      const orders = (await getOrders(addDays(todayYMD(), -30))).filter(isVisible);
       orders.sort((a, b) => (a.pickup.date + a.createdAt).localeCompare(b.pickup.date + b.createdAt));
       return res.status(200).json({ orders, v });
     } catch (err) {
@@ -30,7 +35,16 @@ export default async function handler(req, res) {
       }
       if (!ORDER_STATUSES.includes(body.status)) return res.status(400).json({ error: 'Unknown status.' });
       await updateOrderStatus(id, body.status);
-      return res.status(200).json({ id, status: body.status });
+      // Paid online orders: Ready and Picked up show in his Square app too.
+      let squareNote = '';
+      if (square.isConnected() && ['ready', 'picked-up'].includes(body.status)) {
+        const o = (await listOrders(addDays(todayYMD(), -45))).find(x => x.id === id);
+        if (o && o.square && o.square.orderId) {
+          try { await square.setPickupState(o.square.orderId, body.status); }
+          catch (err) { console.error('square status failed', err.message); squareNote = 'Saved here, but Square did not update. Mark it in Square too.'; }
+        }
+      }
+      return res.status(200).json({ id, status: body.status, ...(squareNote ? { squareNote } : {}) });
     } catch (err) {
       console.error('order update failed', err);
       return res.status(500).json({ error: 'Could not update the order. Try again.' });

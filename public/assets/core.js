@@ -391,7 +391,8 @@ export const DEFAULT_PHOTOS = {
 };
 
 // ordering: 'soon' shows the menu with "online ordering coming soon"; 'on' turns on the order buttons and checkout.
-export const DEFAULT_CONTENT = { schema: 2, ordering: 'soon', menu: MENU, copy: DEFAULT_COPY, photos: DEFAULT_PHOTOS, updatedAt: null };
+// payment: 'online' (Square), 'pickup', or 'both' (customer picks).
+export const DEFAULT_CONTENT = { schema: 2, ordering: 'soon', payment: 'both', menu: MENU, copy: DEFAULT_COPY, photos: DEFAULT_PHOTOS, updatedAt: null };
 export const MAX_GOODS = 12;
 
 // Brings content saved by an older version of the site up to date.
@@ -400,6 +401,7 @@ export function upgradeContent(c) {
   const out = JSON.parse(JSON.stringify(c));
   if (!out.copy) out.copy = {};
   if (out.ordering !== 'on') out.ordering = 'soon';
+  if (!['online', 'pickup', 'both'].includes(out.payment)) out.payment = 'both';
   for (const f of COPY_FIELDS) if (out.copy[f.key] === undefined) out.copy[f.key] = DEFAULT_COPY[f.key];
   if (!out.photos) out.photos = JSON.parse(JSON.stringify(DEFAULT_PHOTOS));
   if (!Array.isArray(out.photos.goods)) out.photos.goods = JSON.parse(JSON.stringify(DEFAULT_PHOTOS.goods));
@@ -432,7 +434,7 @@ const okSrc = v => typeof v === 'string' && (/^\/photos\/[a-z0-9-]+\.(jpg|jpeg|p
 
 // Cleans whatever the owner page sends, so the public site never breaks.
 export function cleanContent(input) {
-  const out = { schema: 3, ordering: input && input.ordering === 'on' ? 'on' : 'soon', menu: [], copy: {}, photos: {}, updatedAt: new Date().toISOString() };
+  const out = { schema: 3, ordering: input && input.ordering === 'on' ? 'on' : 'soon', payment: input && ['online', 'pickup', 'both'].includes(input.payment) ? input.payment : 'both', menu: [], copy: {}, photos: {}, updatedAt: new Date().toISOString() };
   const groups = Array.isArray(input && input.menu) ? input.menu.slice(0, 12) : [];
   const usedItems = new Set();
   for (const g of groups) {

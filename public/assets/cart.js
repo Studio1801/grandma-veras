@@ -1,8 +1,10 @@
 // Ordering straight from the menu sheets: add dishes, then check out in a side panel.
 import { MENU, priceLine, money, pickupSpots, upcomingDates, spotWindow, prettyDate, pickupSlots, fmtTime, SERVE, pickupRange, rangeLabel, todayYMD } from './core.js';
-import { loadHours } from './site.js';
+import { loadHours, TEST_MODE, ownerHeaders } from './site.js';
 
 const STORE = 'gv-cart';
+const PENDING = 'gv-pending-order';
+let payMode = 'both'; // online | pickup | both, from the dashboard (content.payment)
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let menu = MENU;
 let ITEMS = {};
@@ -81,6 +83,14 @@ document.body.insertAdjacentHTML('beforeend', `
         <div class="field"><label for="c-notes">Anything we should know? <span class="opt">(optional, like juice add-ins)</span></label><textarea id="c-notes" name="notes" maxlength="400"></textarea></div>
         <div class="hp" aria-hidden="true"><label for="c-website">Leave this empty</label><input id="c-website" name="website" tabindex="-1" autocomplete="off"></div>
       </fieldset>
+      <fieldset data-pay-set hidden>
+        <legend>How would you like to pay?</legend>
+        <div class="choices pay-choices">
+          <label class="choice"><input type="radio" name="pay" value="online" checked><span><strong>Pay now online</strong><small>Card, Apple Pay or Google Pay on Square's secure page</small></span></label>
+          <label class="choice"><input type="radio" name="pay" value="pickup"><span><strong>Pay when you pick up</strong><small>Nothing is charged now</small></span></label>
+        </div>
+      </fieldset>
+      <p class="hint pay-hint" data-pay-hint hidden></p>
       <button class="btn wide" type="submit" data-submit>Place order</button>
       <p class="err" data-err="form"></p>
     </form>
@@ -93,6 +103,16 @@ const drawer = document.querySelector('.drawer');
 const form = drawer.querySelector('[data-cart-form]');
 const $ = s => drawer.querySelector(s);
 const setErr = (k, m) => { const el = drawer.querySelector(`[data-err="${k}"]`); if (el) el.textContent = m || ''; };
+
+// Which way this order will be paid, given the bakery's setting and the customer's choice.
+const payChoice = () => (payMode === 'both' ? (form.elements.pay && form.elements.pay.value) || 'online' : payMode);
+function renderPay() {
+  $('[data-pay-set]').hidden = payMode !== 'both';
+  const hint = $('[data-pay-hint]');
+  hint.hidden = payMode !== 'online';
+  hint.textContent = payMode === 'online' ? "You'll pay on Square's secure page next: card, Apple Pay or Google Pay." : '';
+  $('[data-submit]').textContent = payChoice() === 'online' ? 'Continue to payment' : 'Place order';
+}
 
 function refresh() {
   const lines = priced();
@@ -298,6 +318,7 @@ form.addEventListener('input', e => {
   if (e.target.name === 'name') setErr('name');
   if (e.target.name === 'phone') setErr('phone');
   if (e.target.name === 'email') setErr('email');
+  if (e.target.name === 'pay') renderPay();
 });
 
 form.addEventListener('submit', async e => {
@@ -318,7 +339,8 @@ form.addEventListener('submit', async e => {
     phone: form.elements.phone.value,
     email: form.elements.email.value.trim(),
     notes: form.elements.notes.value,
-    website: form.elements.website.value
+    website: form.elements.website.value,
+    pay: payChoice()
   };
   const local = {};
   if (!payload.items.length) local.form = 'Add something from the menu first.';
@@ -339,19 +361,27 @@ form.addEventListener('submit', async e => {
   btn.disabled = true;
   btn.textContent = 'Sending\u2026';
   try {
-    const r = await fetch('/api/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const headers = { 'Content-Type': 'application/json', ...(TEST_MODE.on ? ownerHeaders() : {}) };
+    const r = await fetch('/api/order', { method: 'POST', headers, body: JSON.stringify(payload) });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) {
       if (data.fields) Object.entries(data.fields).forEach(([k, v]) => setErr(k, v));
       setErr('form', (data.fields && data.fields.items) || data.error || 'Something went wrong. Please call 240-994-6434.');
       return;
     }
+    if (data.payUrl) {
+      // Off to Square's page. The cart is cleared on the thank-you page once the payment is in.
+      try { sessionStorage.setItem(PENDING, data.id); } catch {}
+      btn.textContent = 'Opening payment\u2026';
+      location.href = data.payUrl;
+      await new Promise(() => {}); // keep the button locked while the page changes
+    }
     showConfirmation(data);
   } catch {
     setErr('form', 'We could not reach the bakery. Check your connection, or call 240-994-6434.');
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Place order';
+    renderPay();
   }
 });
 
@@ -396,6 +426,8 @@ function showConfirmation(o) {
 
 // The owner may have changed the menu: use the saved one and drop anything no longer sold.
 document.addEventListener('gv:content', e => {
+  payMode = ['online', 'pickup', 'both'].includes(e.detail.payment) ? e.detail.payment : 'both';
+  renderPay();
   menu = e.detail.menu || MENU;
   indexItems();
   cart = cart.filter(lineOf);

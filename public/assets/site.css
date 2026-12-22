@@ -673,3 +673,16 @@ html.cart-open { overflow: hidden; }
 .soon-note { margin: 18px auto 10px !important; max-width: 30em; font: italic 400 19px/1.45 var(--serif); color: var(--cocoa) !important; }
 .soon-note a { color: inherit; text-underline-offset: 3px; white-space: nowrap; }
 [data-ordering="soon"] .dish { padding-right: 0; }
+
+/* Paying online through Square */
+.pay-hint { margin: -4px 0 14px; }
+.test-bar { margin: 0; padding: 9px 20px; background: var(--crust); color: var(--cocoa); font-size: 15px; text-align: center; }
+.thanks-page { padding: 48px 0 80px; }
+.thanks-page .ticket-wrap { max-width: 520px; margin: 0 auto; }
+.thanks-wait { display: flex; align-items: center; gap: 12px; color: var(--ink-soft); }
+.thanks-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--cocoa); animation: thanks-pulse 1.1s ease-in-out infinite; }
+@keyframes thanks-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .thanks-dot { animation: none; } }
+[data-payment="pickup"] .if-pay-online, [data-payment="pickup"] .if-pay-both,
+[data-payment="online"] .if-pay-pickup, [data-payment="online"] .if-pay-both,
+[data-payment="both"] .if-pay-pickup, [data-payment="both"] .if-pay-online { display: none; }

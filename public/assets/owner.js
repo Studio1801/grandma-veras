@@ -138,7 +138,7 @@ function changedAreas() {
   const out = [];
   if (S.content && S.live && normMenu(S.content.menu) !== normMenu(S.live.menu)) out.push('menu');
   if (S.hours && S.liveHours && normHours(S.hours) !== normHours(S.liveHours)) out.push('hours');
-  if (S.content && S.live && ((S.content.ordering || 'soon') !== (S.live.ordering || 'soon') || JSON.stringify(S.content.copy) !== JSON.stringify(S.live.copy) || JSON.stringify(S.content.photos) !== JSON.stringify(S.live.photos))) out.push('site');
+  if (S.content && S.live && ((S.content.ordering || 'soon') !== (S.live.ordering || 'soon') || (S.content.payment || 'both') !== (S.live.payment || 'both') || JSON.stringify(S.content.copy) !== JSON.stringify(S.live.copy) || JSON.stringify(S.content.photos) !== JSON.stringify(S.live.photos))) out.push('site');
   return out;
 }
 
@@ -845,6 +845,9 @@ async function loadOrders(announce = false) {
       else if (fresh.length > 1) toast(`${fresh.length} new orders came in.`);
       announceOrders(fresh);
     }
+    // Picked up in his Square app: line up the review text here too.
+    const before = new Map(S.orders.map(o => [o.id, o.status]));
+    list.forEach(o => { if (before.has(o.id) && before.get(o.id) !== 'picked-up' && o.status === 'picked-up') rvSchedule(o); });
     S.orders = list;
     list.forEach(o => S.seen.add(o.id));
   } catch (err) { toast(err.message, true); }
@@ -894,7 +897,7 @@ function ticket(o, { state = false } = {}) {
     ${o.notes ? `<p class="tk-note">${esc(o.notes)}</p>` : ''}
     ${rvLine(o)}
     <footer class="tk-foot">
-      <p class="tk-total"><small>Pay at pickup</small><strong>${money(orderTotal(o))}</strong></p>
+      <p class="tk-total${o.payment === 'Paid online' ? ' paid' : ''}"><small>${o.payment === 'Paid online' ? 'Paid online' : 'Pay at pickup'}</small><strong>${money(orderTotal(o))}</strong></p>
       <div class="tk-acts">${actionsFor(o)}</div>
     </footer>
   </article>`;
@@ -1074,12 +1077,14 @@ V('orders').addEventListener('input', e => {
 async function setStatus(id, status) {
   const o = S.orders.find(x => x.id === id);
   if (!o) return;
-  if (status === 'cancelled' && !(await ask({ title: `Cancel ${o.customer.name}'s order?`, text: `Order ${o.id}. Remember to call or text them so they know.`, ok: 'Cancel order', cancel: 'Keep order', danger: true }))) return;
+  const paidOnline = o.payment === 'Paid online';
+  if (status === 'cancelled' && !(await ask({ title: `Cancel ${o.customer.name}'s order?`, text: paidOnline ? `Order ${o.id} was paid online. After cancelling here, refund it in your Square app or dashboard, and call or text them so they know.` : `Order ${o.id}. Remember to call or text them so they know.`, ok: 'Cancel order', cancel: 'Keep order', danger: true }))) return;
   const before = o.status;
   o.status = status;
   refreshOrderBody();
   try {
-    await api('/api/orders', { id, status });
+    const res = await api('/api/orders', { id, status });
+    if (res && res.squareNote) setTimeout(() => toast(res.squareNote, true), 2600);
     if (status === 'picked-up') rvSchedule(o); else if (before === 'picked-up') rvUnschedule(id);
     if (status === 'picked-up' || before === 'picked-up') refreshOrderBody('fade');
     toast(status === 'ready' ? `${o.customer.name}'s order is ready.` : status === 'picked-up' ? `${o.customer.name} picked up. All done.` : status === 'cancelled' ? `${o.customer.name}'s order is cancelled.` : 'Moved back.');
@@ -1858,12 +1863,19 @@ function renderSite() {
     <nav class="pg-index" aria-label="Parts of the website"><a href="#ws-ordering" class="on">Online ordering</a>${SITE.map(b => `<a href="#ws-${b.id}">${esc(b.title)}</a>`).join('')}</nav>
     <div class="pg-body set">
       <section class="set-row" id="ws-ordering">
-        <div class="set-label"><h2>Online ordering</h2><p>While it says coming soon, the menu shows without order buttons, and customers are asked to call or text.</p></div>
+        <div class="set-label"><h2>Online ordering</h2><p>While it says coming soon, the menu shows without order buttons, and customers are asked to call or text. Signed in here, you can still test ordering on the site. Online payments go through Square.</p></div>
         <div class="set-fields">
           <div class="f"><label class="lbl" for="ordering">On the website</label>
             <select class="fld" id="ordering" data-ordering-pick>
               <option value="soon"${S.content.ordering === 'on' ? '' : ' selected'}>Coming soon: menu only</option>
               <option value="on"${S.content.ordering === 'on' ? ' selected' : ''}>Taking orders online</option>
+            </select>
+          </div>
+          <div class="f"><label class="lbl" for="payment">How customers pay</label>
+            <select class="fld" id="payment" data-payment-pick>
+              <option value="both"${(S.content.payment || 'both') === 'both' ? ' selected' : ''}>Their choice: online or at pickup</option>
+              <option value="online"${S.content.payment === 'online' ? ' selected' : ''}>Online through Square</option>
+              <option value="pickup"${S.content.payment === 'pickup' ? ' selected' : ''}>At pickup</option>
             </select>
           </div>
         </div>
@@ -1903,6 +1915,7 @@ V('site').addEventListener('input', e => {
   const t = e.target;
   if (t.matches('[data-grow]')) grow(t);
   if (t.dataset.copyKey) { S.content.copy[t.dataset.copyKey] = t.value; return queue('content'); }
+  if (t.matches('[data-payment-pick]')) { S.content.payment = t.value; lpSiteBlock('ordering'); return queue('content'); }
   if (t.matches('[data-ordering-pick]')) { S.content.ordering = t.value === 'on' ? 'on' : 'soon'; lpSiteBlock('ordering'); return queue('content'); }
   const slot = t.closest('[data-slot]');
   if (slot && t.dataset.slotField) { S.content.photos[slot.dataset.slot][t.dataset.slotField] = t.value; return queue('content'); }

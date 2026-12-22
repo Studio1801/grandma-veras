@@ -999,3 +999,4 @@ body.lp-open .mn-price { grid-column: 2; justify-self: start; font-size: 16px; }
 .ow-setpw .fld + .lbl { margin-top: 16px; }
 .pw-change { display: grid; gap: 14px; max-width: 420px; }
 .pw-change .ow-err { margin-top: 0; }
+.tk-total.paid small { color: var(--ink); font-weight: 600; }

@@ -58,3 +58,11 @@ Data lives in the Google Sheet "Grandma Vera's Bakery - Website Data" (tabs Orde
 - Website tab, "Online ordering": "Coming soon: menu only" (the default) or "Taking orders online". It is saved with the content and goes live on Publish.
 - Coming soon hides the + buttons, the order bar and checkout, swaps "Order for pickup" links to "See the menu", and shows a call or text line above the menu. `/api/order` also refuses orders while it is off.
 - Turn it on once payments are sorted (Square is planned; see `api/_data.js` and `api/_square.js`).
+
+## Square online payments (built, not live)
+
+- Plan: the "Grandma Vera's: Square checkout plan" doc. Code: `api/_square.js`, `api/_payments.js`, `api/order-status.js`, `api/square-webhook.js`, `public/assets/thanks.js`.
+- Settings: `SQUARE_ENV` (sandbox or production), `SQUARE_ACCESS_TOKEN` (secret), `SQUARE_LOCATION_ID`, later `SQUARE_WEBHOOK_KEY` (secret). Local testing: `SQUARE_MOCK=1`.
+- Dashboard, Website tab: "How customers pay" = their choice, online through Square, or at pickup.
+- An online order is saved as `awaiting` and holds its stock and slot for 15 minutes. It becomes `new` once Square says it is paid (thank-you page, webhook, or the dashboard's once-a-minute check), or `expired` and its link is deleted.
+- Test mode: anyone signed in to the dashboard on a browser can order on the site while it still says "coming soon" to customers.

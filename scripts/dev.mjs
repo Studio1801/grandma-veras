@@ -13,6 +13,7 @@ http.createServer(async (req, res) => {
     const name = url.pathname.slice(5).replace(/[^a-z-]/g, '');
     let raw = '';
     for await (const c of req) raw += c;
+    req.rawBody = raw;
     try { req.body = raw ? JSON.parse(raw) : {}; } catch { req.body = {}; }
     req.query = Object.fromEntries(url.searchParams);
     res.status = c => { res.statusCode = c; return res; };

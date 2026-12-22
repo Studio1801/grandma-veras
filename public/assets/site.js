@@ -4,7 +4,13 @@ import './local.js';
 
 // Preview mode: the owner dashboard shows the site with ?preview=1, reading the draft instead of the live data.
 export const PREVIEW = new URLSearchParams(location.search).has('preview') && (() => { try { return Boolean(localStorage.getItem('gv-owner') || sessionStorage.getItem('gv-owner')); } catch { return false; } })();
+// Test mode: someone signed in to the dashboard on this browser can place test orders while the site
+// still says "coming soon" to everyone else.
+const OWNER_SIGNED_IN = (() => { try { return Boolean(localStorage.getItem('gv-owner') || sessionStorage.getItem('gv-owner')); } catch { return false; } })();
+export const TEST_MODE = { on: false };
 const ownerHeaders = () => { try { return { 'x-owner-password': localStorage.getItem('gv-owner') || sessionStorage.getItem('gv-owner') || '' }; } catch { return {}; } };
+
+export { ownerHeaders };
 
 export async function loadHours() {
   try {
@@ -163,7 +169,17 @@ export function loadContent() {
 }
 
 export function applyContent(c) {
-  document.documentElement.dataset.ordering = c.ordering === 'on' ? 'on' : 'soon';
+  TEST_MODE.on = !PREVIEW && OWNER_SIGNED_IN && c.ordering !== 'on';
+  document.documentElement.dataset.ordering = c.ordering === 'on' || TEST_MODE.on ? 'on' : 'soon';
+  document.documentElement.dataset.payment = ['online', 'pickup', 'both'].includes(c.payment) ? c.payment : 'both';
+  let tb = document.querySelector('[data-test-bar]');
+  if (TEST_MODE.on && !tb) {
+    tb = document.createElement('p');
+    tb.className = 'test-bar';
+    tb.dataset.testBar = '';
+    tb.innerHTML = 'Test mode: ordering is on only for you, because you are signed in to the dashboard. Customers still see “coming soon.”';
+    document.body.prepend(tb);
+  } else if (!TEST_MODE.on && tb) tb.remove();
   document.querySelectorAll('[data-copy]').forEach(el => {
     const v = (c.copy && c.copy[el.dataset.copy]) ?? '';
     el.innerHTML = el.dataset.format === 'paras' ? fmtParas(v) : fmtCopy(v);
