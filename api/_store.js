@@ -117,6 +117,22 @@ export async function setSoldOut(itemId, hidden) {
   return patchBoth(c => eachItem(c, itemId, it => { if (hidden) it.hidden = true; else delete it.hidden; }));
 }
 
+// Changes made in Square (name, price, sold out) put straight onto the live menu and the draft.
+// changes: [{ itemId, name?, sub? (null = remove), prices?: { sizeId: dollars }, hidden? }]
+export async function applySquareChanges(changes) {
+  if (!changes.length) return false;
+  return patchBoth(c => {
+    let hit = false;
+    for (const ch of changes) hit = eachItem(c, ch.itemId, it => {
+      if (ch.name) it.name = ch.name;
+      if (ch.sub === null) delete it.sub; else if (ch.sub) it.sub = ch.sub;
+      for (const [sizeId, price] of Object.entries(ch.prices || {})) { const z = it.sizes.find(x => x.id === sizeId); if (z) z.price = price; }
+      if (ch.hidden === true) it.hidden = true; else if (ch.hidden === false) delete it.hidden;
+    }) || hit;
+    return hit;
+  });
+}
+
 export async function setStock(itemId, date, value) {
   return patchBoth(c => eachItem(c, itemId, it => {
     if (date) {

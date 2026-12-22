@@ -1,15 +1,19 @@
 import { requireOwner, readBody, getContent } from './_store.js';
 import * as square from './_square.js';
-import { pushMenu, squareChanges } from './_catalog.js';
+import { pushMenu, squareChanges, pullFromSquare } from './_catalog.js';
 
-// Owner only. GET: how Square's item list compares with the dashboard menu.
+// Owner only. GET: takes anything changed in Square (names, prices, sold out) onto the menu, then says how
+// Square's item list compares with the dashboard menu.
 // POST { op: 'push' }: send the live menu's names and prices to Square now.
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (!(await requireOwner(req, res))) return;
   if (!square.isConnected() || square.mode() === 'mock') return res.status(200).json({ connected: false, changes: [] });
   try {
-    if (req.method === 'GET') return res.status(200).json(await squareChanges((await getContent()).menu));
+    if (req.method === 'GET') {
+      const pulled = await pullFromSquare();
+      return res.status(200).json({ pulled, ...(await squareChanges((await getContent()).menu)) });
+    }
     if (req.method === 'POST') {
       const body = await readBody(req);
       if (body.op !== 'push') return res.status(400).json({ error: 'Unknown action.' });

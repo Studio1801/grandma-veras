@@ -1,5 +1,6 @@
 import * as square from './_square.js';
 import { findBySquareId, applySquareState } from './_payments.js';
+import { pullFromSquare } from './_catalog.js';
 
 // Square calls this when a payment, order, pickup state or refund changes.
 // We trust nothing in the message itself: after checking its signature we take only the Square order id,
@@ -31,6 +32,11 @@ export default async function handler(req, res) {
   }
   let event;
   try { event = JSON.parse(raw); } catch { return res.status(400).json({ error: 'Bad body' }); }
+  // Item list changed in Square (name, price, sold out) or stock changed: bring it onto the menu.
+  if (event && /^(catalog\.version\.updated|inventory\.count\.updated)$/.test(event.type || '')) {
+    try { return res.status(200).json({ ok: true, menu: await pullFromSquare() }); }
+    catch (err) { console.error('menu pull failed', err); return res.status(500).json({ error: 'Try again' }); }
+  }
   const id = squareOrderIdOf(event);
   if (!id) return res.status(200).json({ ok: true, ignored: true });
   try {

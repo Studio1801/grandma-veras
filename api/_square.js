@@ -199,6 +199,22 @@ export async function upsertCatalog(objects) {
   return { objects: saved, idMappings: Object.fromEntries(id_mappings.map(m => [m.client_object_id, m.object_id])) };
 }
 
+// Sets today's stock count for price options (variations) at our location. Used to show items as sold out:
+// Square has no API switch for "sold out", but an item that tracks stock and has 0 left shows as sold out.
+export async function setStockCounts(variationIds, quantity) {
+  if (!variationIds.length) return;
+  const at = new Date().toISOString();
+  await call('POST', '/v2/inventory/changes/batch-create', {
+    idempotency_key: randomUUID(),
+    ignore_unchanged_counts: true,
+    changes: variationIds.map(id => ({
+      type: 'PHYSICAL_COUNT',
+      physical_count: { catalog_object_id: id, state: 'IN_STOCK', location_id: process.env.SQUARE_LOCATION_ID, quantity: String(quantity), occurred_at: at }
+    }))
+  });
+}
+export const locationId = () => process.env.SQUARE_LOCATION_ID;
+
 // Menu from Square's item list is not used: the menu and prices stay in our dashboard.
 export async function getMenu() {
   throw new Error('The menu comes from the dashboard, not from Square.');

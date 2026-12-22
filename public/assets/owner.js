@@ -1165,7 +1165,20 @@ function renderMenu() {
 /* ---------- Square item list: the dashboard is the master for names and prices ---------- */
 async function loadSquare() {
   try { S.sq = await api('/api/square-sync'); } catch (err) { S.sq = { error: err.message }; }
+  if (S.sq && S.sq.pulled && S.sq.pulled.length) await tookFromSquare(S.sq.pulled);
   paintSquare();
+}
+// Something was changed in Square: it is already on the live menu, so reload the menu and say what changed.
+async function tookFromSquare(pulled) {
+  try {
+    const [draftC, liveC] = await Promise.all([api('/api/content?draft=1'), fetch('/api/content', { cache: 'no-store' }).then(r => r.json())]);
+    const keepEdits = changedAreas().includes('menu');
+    S.live = upgradeContent(liveC);
+    if (!keepEdits) S.content = upgradeContent(draftC.content || draftC);
+    S.status = draftC.status || S.status;
+    if (S.view === 'menu') renderMenu(); else renderChrome();
+  } catch {}
+  toast(`From Square: ${pulled.join('; ')}.`);
 }
 function paintSquare() { const el = $('[data-sq-panel]'); if (el) el.innerHTML = sqPanelInner(); }
 function sqPanelInner() {
@@ -1173,14 +1186,14 @@ function sqPanelInner() {
   if (!q) return `<div><h2 id="sq-title">Square</h2><p>Checking Square\u2026</p></div>`;
   if (q.error) return `<div><h2 id="sq-title">Square</h2><p>${esc(q.error)}</p></div><button type="button" class="btn soft" data-sq-check>Try again</button>`;
   if (!q.connected) return `<div><h2 id="sq-title">Square <span class="soon">not connected yet</span></h2>
-    <p>Once it is, the names and prices you publish here go to your Square item list, and a price changed in Square shows up here for you to take.</p></div>`;
+    <p>Once it is, names, prices and sold out stay matched between this menu and your Square item list.</p></div>`;
   const fromSquare = q.changes.filter(c => c.source === 'square');
   const fromHere = q.changes.filter(c => c.source === 'dashboard');
   const when = q.pushedAt ? new Date(q.pushedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const label = c => `${esc(c.name)}${c.size ? `, ${esc(c.size.toLowerCase())}` : ''}`;
   return `<div class="sq-main">
       <h2 id="sq-title">Square${q.env === 'sandbox' ? ' <span class="soon">test account</span>' : ''}</h2>
-      <p>${q.linked ? `${q.linked} items linked${when ? `, last sent ${esc(when)}` : ''}. ` : 'Nothing sent to Square yet. '}Names and prices you publish here go to Square. Fillings, hot or frozen, notice, pickup hours, stock and photos stay here only.</p>
+      <p>${q.linked ? `${q.linked} items linked${when ? `, last sent ${esc(when)}` : ''}. ` : 'Nothing sent to Square yet. '}Names, prices and sold out stay matched both ways: publish or flip the switch here and Square follows; change them in Square and they show up here within a minute. Fillings, hot or frozen, notice, pickup hours, stock limits and photos stay here only.</p>
       ${fromSquare.length ? `<div class="sq-changes"><h3>Changed in Square</h3><ul>${fromSquare.map(c => `<li><span>${label(c)}</span><span class="sq-was">${money(c.site)} here</span><button type="button" class="btn soft sm" data-sq-take="${esc(c.itemId)}|${esc(c.sizeId)}|${c.square}">Use ${money(c.square)}</button></li>`).join('')}</ul>
         ${fromSquare.length > 1 ? '<button type="button" class="btn text sm" data-sq-take-all>Use all Square prices</button>' : ''}
         <p class="sq-note">Taking a price puts it in your draft. Publish to put it on the website.</p></div>` : ''}
@@ -1235,7 +1248,8 @@ async function setSoldOut(gi, ii, onMenu, input) {
     const r = await api('/api/content', { op: 'soldout', id: it.id, hidden });
     S.status = r.status;
     renderChrome();
-    toast(hidden ? `${it.name} shows as sold out.` : `${it.name} is available again.`);
+    if (r.squareNote) toast(r.squareNote, true);
+    else toast(hidden ? `${it.name} shows as sold out.` : `${it.name} is available again.`);
   } catch (err) {
     if (/not on the menu/i.test(err.message)) { queue('content'); return; }
     apply(!hidden);
@@ -2274,6 +2288,8 @@ async function openDashboard() {
       if (JSON.stringify(S.orders.map(o => o.id + o.status)) !== before) refreshOrderBody('fade'); else renderChrome();
       // New ratings: checked on every poll while Reviews is open, otherwise every fourth poll.
       lpTick = (lpTick + 1) % 4;
+      // Square item list: checked about once a minute, so changes made in Square show up here.
+      if (lpTick === 2) loadSquare();
       if (S.view === 'reviews' || lpTick === 0) {
         const had = JSON.stringify(S.ratingsMap || {});
         await loadRatings();
@@ -2283,6 +2299,7 @@ async function openDashboard() {
   };
   clearInterval(pollTimer);
   pollTimer = setInterval(poll, 15000);
+  if (!S.sqLoaded) { S.sqLoaded = true; loadSquare(); }
   window.addEventListener('focus', poll);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 }

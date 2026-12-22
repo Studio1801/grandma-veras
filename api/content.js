@@ -1,3 +1,4 @@
+import { pushSoldOut } from './_catalog.js';
 import { getContent, getDraftContent, saveDraftContent, setSoldOut, setStock, setItemTimes, draftStatus, checkPassword, requireOwner, readBody, clean } from './_store.js';
 import { cleanContent } from '../public/assets/core.js';
 
@@ -25,7 +26,10 @@ export default async function handler(req, res) {
       if (body.op === 'soldout') {
         const live = await setSoldOut(clean(body.id, 60), Boolean(body.hidden));
         if (!live) return res.status(404).json({ error: 'That item is not on the menu.' });
-        return res.status(200).json({ ok: true, status: await draftStatus() });
+        let squareNote;
+        try { await pushSoldOut((await getContent()).menu, clean(body.id, 60)); }
+        catch (err) { console.error('square sold out failed', err); squareNote = 'Saved here, but Square did not update. Mark it in Square too.' + (process.env.VERCEL_ENV === 'production' ? '' : ` (${err.message})`); }
+        return res.status(200).json({ ok: true, status: await draftStatus(), squareNote });
       }
       if (body.op === 'times') {
         const date = body.date ? clean(body.date, 10) : '';
