@@ -180,6 +180,7 @@ function renderDates() {
 // Time slots for the chosen day, with full ones greyed out.
 let timesReq = 0;
 let leftToday = {};
+let sizesToday = {};
 // Items with a daily limit: warn if the cart wants more than is left on the chosen day.
 function checkLeft() {
   const want = {};
@@ -188,18 +189,28 @@ function checkLeft() {
     if (leftToday[id] === undefined || w.qty <= leftToday[id]) continue;
     return setErr('date', leftToday[id] ? `Only ${leftToday[id]} ${w.name} left that day. Lower the amount or choose another day.` : `${w.name} is all taken that day. Please choose another day.`);
   }
+  // Same-day pickup: what is in stock right now, per size.
+  const perSize = {};
+  for (const l of priced()) if (l.sizeId) perSize[`${l.itemId}.${l.sizeId}`] = (perSize[`${l.itemId}.${l.sizeId}`] || 0) + l.qty;
+  for (const [k, qty] of Object.entries(perSize)) {
+    const s = sizesToday[k];
+    if (!s || qty <= s.n) continue;
+    return setErr('date', s.n ? `Only ${s.n} ${s.name} left today. Lower the amount or choose another day.` : `${s.name} is sold out today. Please choose another day.`);
+  }
   setErr('date');
 }
 async function loadLeft() {
   const spotId = form.elements.spot && form.elements.spot.value;
   const date = form.elements.date && form.elements.date.value;
   leftToday = {};
+  sizesToday = {};
   if (!spotId || !date) return null;
   try {
     const r = await fetch(`/api/order?date=${encodeURIComponent(date)}&spot=${encodeURIComponent(spotId)}`, { cache: 'no-store' });
     if (!r.ok) return null;
     const data = await r.json();
     leftToday = data.left || {};
+    sizesToday = data.sizes || {};
     checkLeft();
     return data;
   } catch { return null; }

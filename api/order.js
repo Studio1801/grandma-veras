@@ -3,7 +3,8 @@ import { getHours, getContent, clean, readBody, listOrders, checkPassword } from
 import * as square from './_square.js';
 import { HOLD_MINUTES, countsTowardLimits, sweep } from './_payments.js';
 import { getMenu, createOrder } from './_data.js';
-import { itemIdOf, priceLine, pickupSpots, spotWindow, upcomingDates, prettyDate, stockFor, pickupSlots, slotSettings, fmtTime, pickupRange, rangeLabel } from '../public/assets/core.js';
+import { takeStock } from './_catalog.js';
+import { todayYMD, itemIdOf, priceLine, pickupSpots, spotWindow, upcomingDates, prettyDate, stockFor, pickupSlots, slotSettings, fmtTime, pickupRange, rangeLabel } from '../public/assets/core.js';
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const makeId = () => 'GV-' + Array.from({ length: 5 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
@@ -49,9 +50,12 @@ export default async function handler(req, res) {
       const used = await itemUsage(date);
       const left = {};
       for (const g of menu) for (const it of g.items) { const cap = stockFor(it, date); if (cap !== null) left[it.id] = Math.max(0, cap - (used[it.id] || 0)); }
-      if (!max || !slots.length) return res.status(200).json({ slots, full: [], left });
+      // Same-day pickup: what is in stock right now, per size (matches Square).
+      const sizes = {};
+      if (date === todayYMD()) for (const g of menu) for (const it of g.items) for (const z of it.sizes) if (z.onHand !== undefined) sizes[`${it.id}.${z.id}`] = { n: z.onHand, name: it.sizes.length > 1 ? `${z.label} ${it.name}` : it.name };
+      if (!max || !slots.length) return res.status(200).json({ slots, full: [], left, sizes });
       const counts = await slotCounts(date, spot);
-      return res.status(200).json({ slots, full: slots.filter(t => (counts[t] || 0) >= max), left });
+      return res.status(200).json({ slots, full: slots.filter(t => (counts[t] || 0) >= max), left, sizes });
     } catch (err) {
       console.error('slots read failed', err);
       return res.status(500).json({ error: 'Could not load pickup times.' });
@@ -135,6 +139,22 @@ export default async function handler(req, res) {
     } catch (err) { console.error('item usage failed', err); }
   }
 
+  // Same-day pickup: no more than is in stock right now, per size.
+  const sameDay = spot && !errors.date && date === todayYMD();
+  if (sameDay && !errors.items) {
+    const want = {};
+    for (const i of items) { const k = `${i.itemId}|${i.sizeId}`; want[k] = (want[k] || 0) + i.qty; }
+    for (const [k, qty] of Object.entries(want)) {
+      const [itemId, sizeId] = k.split('|');
+      const it = byId.get(itemId);
+      const z = it && it.sizes.find(x => x.id === sizeId);
+      if (!z || z.onHand === undefined || qty <= z.onHand) continue;
+      const name = it.sizes.length > 1 ? `${z.label.toLowerCase()} ${it.name}` : it.name;
+      errors.items = z.onHand ? `Only ${z.onHand} ${name} left today. Please lower the amount or choose another day.` : `${name} is sold out today. Please choose another day.`;
+      break;
+    }
+  }
+
   // Pickup time, when the bakery has time slots switched on.
   let time = '';
   if (spot && !errors.date) {
@@ -177,6 +197,8 @@ export default async function handler(req, res) {
   };
 
   if (tester) order.test = true;
+  // Same-day orders take from the stock on hand (given back if unpaid or cancelled).
+  if (sameDay && items.some(i => { const z = byId.get(i.itemId) && byId.get(i.itemId).sizes.find(x => x.id === i.sizeId); return z && z.onHand !== undefined; })) order.stockTaken = true;
 
   // Pay online: Square makes the checkout page first; the order is saved holding its stock and slot
   // for HOLD_MINUTES, and becomes New once Square says it is paid.
@@ -200,6 +222,8 @@ export default async function handler(req, res) {
     if (order.square) await square.deletePaymentLink(order.square.linkId).catch(() => {});
     return res.status(500).json({ error: 'We could not take the order right now. Please call 240-994-6434.' });
   }
+
+  if (order.stockTaken) await takeStock(order, -1).catch(err => console.error('stock take failed', err.message));
 
   if (payUrl) return res.status(200).json({ id: order.id, payUrl });
   return res.status(200).json(order);

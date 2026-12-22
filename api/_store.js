@@ -136,6 +136,15 @@ export async function applySquareChanges(changes) {
   });
 }
 
+// In stock right now for one size (matches Square). null = not counted.
+export async function setOnHand(itemId, sizeId, value) {
+  return patchBoth(c => eachItem(c, itemId, it => {
+    const z = it.sizes.find(x => x.id === sizeId);
+    if (!z) return;
+    if (value === null) delete z.onHand; else { z.onHand = value; if (value > 0) delete it.hidden; }
+  }));
+}
+
 export async function setStock(itemId, date, value) {
   return patchBoth(c => eachItem(c, itemId, it => {
     if (date) {

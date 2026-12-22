@@ -4,6 +4,7 @@ import { todayYMD, addDays } from '../public/assets/core.js';
 import * as square from './_square.js';
 import { sweep, isVisible } from './_payments.js';
 import { listOrders } from './_store.js';
+import { takeStock } from './_catalog.js';
 
 // Owner only: see orders, change their status, or delete one for good.
 export default async function handler(req, res) {
@@ -34,7 +35,14 @@ export default async function handler(req, res) {
         return res.status(200).json({ id, deleted: true });
       }
       if (!ORDER_STATUSES.includes(body.status)) return res.status(400).json({ error: 'Unknown status.' });
+      const before = (await listOrders(addDays(todayYMD(), -45))).find(x => x.id === id);
       await updateOrderStatus(id, body.status);
+      // Same-day orders that took stock: cancelling gives it back, restoring takes it again.
+      if (before && before.stockTaken) {
+        const was = before.status !== 'cancelled' && before.status !== 'expired';
+        const now = body.status !== 'cancelled';
+        if (was !== now) await takeStock(before, now ? -1 : 1).catch(err => console.error('stock change failed', err.message));
+      }
       // Paid online orders: Ready and Picked up show in his Square app too.
       let squareNote = '';
       if (square.isConnected() && ['ready', 'picked-up'].includes(body.status)) {

@@ -1011,3 +1011,8 @@ body.lp-open .mn-price { grid-column: 2; justify-self: start; font-size: 16px; }
 .sq-changes li > span:first-child { flex: 1; min-width: 0; }
 .sq-was { color: var(--ink-3); font-size: 15px; white-space: nowrap; }
 .square .sq-note { font-size: 15px; color: var(--ink-3); }
+
+/* In stock right now, per size (matches Square) */
+.sc-onhand { margin: 0 0 22px; display: grid; gap: 8px; }
+.sc-onhand .sc-day-row { max-width: 460px; }
+.sc-onhand .oh-lbl { flex: 0 0 96px; font-weight: 600; }

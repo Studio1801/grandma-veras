@@ -215,6 +215,37 @@ export async function setStockCounts(variationIds, quantity) {
 }
 export const locationId = () => process.env.SQUARE_LOCATION_ID;
 
+// In-stock counts at our location: { variationId: number }.
+export async function getStockCounts(variationIds) {
+  const out = {};
+  for (let i = 0; i < variationIds.length; i += 500) {
+    let cursor = '';
+    do {
+      const r = await call('POST', '/v2/inventory/counts/batch-retrieve', { catalog_object_ids: variationIds.slice(i, i + 500), location_ids: [process.env.SQUARE_LOCATION_ID], states: ['IN_STOCK'], ...(cursor ? { cursor } : {}) });
+      for (const c of r.counts || []) out[c.catalog_object_id] = Math.max(0, Math.floor(Number(c.quantity) || 0));
+      cursor = r.cursor || '';
+    } while (cursor);
+  }
+  return out;
+}
+
+// Website sales and give-backs: [{ id, qty }] with qty below 0 for sold, above 0 for back in stock.
+export async function adjustStock(changes) {
+  const list = changes.filter(c => c.qty);
+  if (!list.length) return;
+  const at = new Date().toISOString();
+  await call('POST', '/v2/inventory/changes/batch-create', {
+    idempotency_key: randomUUID(),
+    changes: list.map(c => ({
+      type: 'ADJUSTMENT',
+      adjustment: {
+        catalog_object_id: c.id, location_id: process.env.SQUARE_LOCATION_ID, quantity: String(Math.abs(c.qty)), occurred_at: at,
+        from_state: c.qty < 0 ? 'IN_STOCK' : 'NONE', to_state: c.qty < 0 ? 'SOLD' : 'IN_STOCK'
+      }
+    }))
+  });
+}
+
 // Every live item, category and image in the Square item list.
 export async function listCatalog(types = 'ITEM,CATEGORY,IMAGE') {
   const out = [];

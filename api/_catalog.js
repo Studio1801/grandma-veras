@@ -2,12 +2,15 @@
 //
 // What syncs, for every item on both sides:
 //   name, description, photo, section (Square: category), sizes (Square: variations) with their names
-//   and prices, sold out, and the item itself (added or removed on either side).
+//   and prices, sold out, stock on hand per size, and the item itself (added or removed on either side).
 // What stays in the dashboard only, because Square has no place for it:
-//   fillings and flavors, hot or frozen, days of notice, pickup hours, daily stock limits, section blurbs.
+//   fillings and flavors, hot or frozen, days of notice, pickup hours, daily limits for future days, section blurbs.
+//
+// Stock on hand (size.onHand) is the count right now, for same-day pickup. Square counts it per size the same way.
+// A website order picked up today takes from it (and from Square); an unpaid or cancelled one gives it back.
 //
 // Dashboard to Square: pushMenu() runs when the owner publishes (and on Send to Square).
-//   The sold out switch goes right away (pushSoldOut), like it does on the website.
+//   The sold out switch and stock on hand go right away (pushSoldOut, pushOnHand), like they do on the website.
 // Square to dashboard: pullFromSquare() runs when the dashboard is open (about once a minute) and when
 //   Square's webhook says the item list changed. Whatever changed in Square since we last sent it goes
 //   straight onto the live menu and the draft.
@@ -17,7 +20,7 @@
 // The link lives in the sheet's Store tab (key square_map). For each item it keeps what we last sent or saw,
 // so a change made in Square can be told apart from one made here:
 //   { linkedAt, categories: { <catId>: <section name> },
-//     items: { <itemId>: { id, name, desc, cat, photo, imageId, soldOut, sizes: { <sizeId>: { id, cents, name } } } },
+//     items: { <itemId>: { id, name, desc, cat, photo, imageId, soldOut, sizes: { <sizeId>: { id, cents, name, onHand } } } },
 //     removed: { <itemId>: <the item as it was> }, pushedAt }
 
 import * as square from './_square.js';
@@ -43,13 +46,13 @@ const catOf = o => {
 const imageOf = o => (o.item_data && o.item_data.image_ids && o.item_data.image_ids[0]) || null;
 const priceOf = v => (v.item_variation_data && v.item_variation_data.price_money ? v.item_variation_data.price_money.amount : null);
 
-// Stock tracking at our location: on while sold out (count 0), off while available.
-function availability(current, soldOut) {
+// Stock tracking at our location: on while a size is counted or the item is sold out (count 0), off otherwise.
+function availability(current, tracked) {
   const loc = square.locationId();
   const all = (current && current.item_variation_data && current.item_variation_data.location_overrides) || [];
   const others = all.filter(o => o.location_id !== loc);
   const { sold_out, sold_out_valid_until, ...keep } = all.find(o => o.location_id === loc) || {};
-  return { location_overrides: [...others, { ...keep, location_id: loc, track_inventory: Boolean(soldOut) }] };
+  return { location_overrides: [...others, { ...keep, location_id: loc, track_inventory: Boolean(tracked) }] };
 }
 
 // True when Square shows every price option of the item as sold out at our location.
@@ -66,7 +69,7 @@ function variation(id, itemId, item, size, current) {
     present_at_all_locations: true,
     item_variation_data: {
       ...(current ? current.item_variation_data : {}),
-      ...availability(current, item.hidden),
+      ...availability(current, item.hidden || size.onHand !== undefined),
       item_id: itemId,
       name: optionName(item, size),
       pricing_type: 'FIXED_PRICING',
@@ -190,23 +193,96 @@ export async function pushMenu(menu) {
   return { items: Object.keys(next.items).length, created: Object.keys(idMappings).filter(k => k.startsWith('#item-')).length, archived: gone.length, images, imagesLeft, notes };
 }
 
+// Sets stock tracking (and counts, where given) for some sizes of one item. counts: { sizeId: n | null }.
+async function setSizesInSquare(map, it, counts) {
+  const m = map.items[it.id];
+  const pairs = Object.entries(counts).map(([sid, n]) => [sid, n, m.sizes && m.sizes[sid]]).filter(p => p[2]);
+  if (!pairs.length) return;
+  const current = new Map((await square.getCatalogObjects(pairs.map(p => p[2].id))).map(v => [v.id, v]));
+  const vars = pairs.filter(p => current.has(p[2].id));
+  await square.upsertCatalog(vars.map(([, n, ms]) => {
+    const v = current.get(ms.id);
+    return { type: 'ITEM_VARIATION', id: v.id, version: v.version, present_at_all_locations: v.present_at_all_locations, item_variation_data: { ...v.item_variation_data, ...availability(v, n !== null) } };
+  }));
+  const withCount = vars.filter(([, n]) => n !== null);
+  for (const n of new Set(withCount.map(p => p[1]))) await square.setStockCounts(withCount.filter(p => p[1] === n).map(p => p[2].id), n);
+  for (const [, n, ms] of vars) ms.onHand = n;
+}
+
 // The sold out switch for one item: sent to Square right away, like it goes live on the website right away.
+// Sold out: every size counted at 0. Available again: sizes with stock keep it; the rest stop being counted.
 export async function pushSoldOut(menu, itemId) {
   if (!live()) return { skipped: true };
   const it = menuItems(menu).find(i => i.id === itemId);
   const map = await getSquareMap();
   const m = it && map.items && map.items[it.id];
   if (!m) return { skipped: true };
-  const current = await square.getCatalogObjects(Object.values(m.sizes || {}).map(s => s.id));
-  if (!current.length) return { skipped: true };
-  await square.upsertCatalog(current.map(v => ({
-    type: 'ITEM_VARIATION', id: v.id, version: v.version, present_at_all_locations: v.present_at_all_locations,
-    item_variation_data: { ...v.item_variation_data, ...availability(v, it.hidden) }
-  })));
-  if (it.hidden) await square.setStockCounts(current.map(v => v.id), 0);
-  map.items[it.id] = { ...m, soldOut: Boolean(it.hidden) };
+  const counts = {};
+  for (const z of it.sizes) counts[z.id] = it.hidden ? 0 : (z.onHand > 0 ? z.onHand : null);
+  await setSizesInSquare(map, it, counts);
+  // The dashboard matches: sold out means 0 on hand, available again clears empty counts.
+  await patchMenus(c => {
+    let hit = false;
+    for (const g of c.menu) for (const x of g.items) if (x.id === it.id) for (const z of x.sizes) {
+      if (counts[z.id] === null) { if (z.onHand !== undefined) { delete z.onHand; hit = true; } }
+      else if (z.onHand !== counts[z.id]) { z.onHand = counts[z.id]; hit = true; }
+    }
+    return hit;
+  });
+  m.soldOut = Boolean(it.hidden);
   await saveSquareMap(map);
-  return { ok: true, soldOut: Boolean(it.hidden) };
+  return { ok: true, soldOut: m.soldOut };
+}
+
+// Stock on hand for one size, set in the dashboard: Square gets the same count right away.
+export async function pushOnHand(menu, itemId, sizeId) {
+  if (!live()) return { skipped: true };
+  const it = menuItems(menu).find(i => i.id === itemId);
+  const map = await getSquareMap();
+  const m = it && map.items && map.items[it.id];
+  const z = it && it.sizes.find(x => x.id === sizeId);
+  if (!m || !z) return { skipped: true };
+  await setSizesInSquare(map, it, { [sizeId]: z.onHand === undefined ? (it.hidden ? 0 : null) : z.onHand });
+  m.soldOut = Boolean(it.hidden);
+  await saveSquareMap(map);
+  return { ok: true };
+}
+
+// A website order picked up today takes its sizes off the stock on hand (sign -1), or gives them back (+1).
+// Only sizes that are being counted change. Returns true if anything changed.
+export async function takeStock(order, sign) {
+  const lines = (order.items || []).filter(i => i.itemId && i.sizeId);
+  if (!lines.length) return false;
+  const want = {};
+  for (const i of lines) { const k = `${i.itemId}|${i.sizeId}`; want[k] = (want[k] || 0) + i.qty; }
+  const changed = {};
+  await patchMenus(c => {
+    let hit = false;
+    for (const [k, qty] of Object.entries(want)) {
+      const [itemId, sizeId] = k.split('|');
+      for (const g of c.menu) for (const x of g.items) if (x.id === itemId) {
+        const z = x.sizes.find(y => y.id === sizeId);
+        if (!z || z.onHand === undefined) continue;
+        z.onHand = Math.max(0, z.onHand + sign * qty);
+        changed[k] = z.onHand;
+        hit = true;
+      }
+    }
+    return hit;
+  });
+  if (!Object.keys(changed).length || !live()) return Object.keys(changed).length > 0;
+  const map = await getSquareMap();
+  const adj = [];
+  for (const k of Object.keys(changed)) {
+    const [itemId, sizeId] = k.split('|');
+    const ms = map.items && map.items[itemId] && map.items[itemId].sizes && map.items[itemId].sizes[sizeId];
+    if (!ms) continue;
+    adj.push({ id: ms.id, qty: sign * want[k] });
+    ms.onHand = changed[k];
+  }
+  await square.adjustStock(adj);
+  await saveSquareMap(map);
+  return true;
 }
 
 /* ---------- Square to dashboard ---------- */
@@ -225,6 +301,15 @@ export async function pullFromSquare() {
   const menu = (await getContent()).menu;
   const all = menuItems(menu);
   const ops = [], said = [];
+  const loc = square.locationId();
+  const tracked = v => {
+    const d = v.item_variation_data || {};
+    const o = (d.location_overrides || []).find(x => x.location_id === loc);
+    return o && o.track_inventory !== undefined ? Boolean(o.track_inventory) : Boolean(d.track_inventory);
+  };
+  const allVars = catalog.filter(o => o.type === 'ITEM').flatMap(o => (o.item_data && o.item_data.variations) || []);
+  const counts = await square.getStockCounts(allVars.filter(tracked).map(v => v.id));
+  const onHandOf = v => (tracked(v) ? (counts[v.id] || 0) : null);
   let dirty = false;
 
   // Sections renamed in Square.
@@ -292,6 +377,13 @@ export async function pullFromSquare() {
         said.push(`${it.name}${it.sizes.length > 1 ? `, ${z.label.toLowerCase()}` : ''} is now ${money(p)}`);
         ms.cents = p; dirty = true;
       }
+      const n = onHandOf(v);
+      if (ms.onHand === undefined) { ms.onHand = n; dirty = true; }
+      else if (n !== ms.onHand) {
+        (ch.onHand = ch.onHand || {})[z.id] = n;
+        if (n !== null) said.push(`${it.name}${it.sizes.length > 1 ? `, ${z.label.toLowerCase()}` : ''}: ${n} in stock`);
+        ms.onHand = n; dirty = true;
+      }
       const vname = v.item_variation_data.name;
       if (ms.name === undefined) { ms.name = vname; dirty = true; }
       else if (vname && vname !== ms.name) {
@@ -313,8 +405,9 @@ export async function pullFromSquare() {
       let sid = slug(label) || 'each';
       while (used.has(sid)) sid += '-2';
       used.add(sid);
-      (ch.addSizes = ch.addSizes || []).push({ id: sid, label, price: priceOf(v) / 100 });
-      m.sizes[sid] = { id: v.id, cents: priceOf(v), name: v.item_variation_data.name };
+      const n = onHandOf(v);
+      (ch.addSizes = ch.addSizes || []).push({ id: sid, label, price: priceOf(v) / 100, ...(n !== null ? { onHand: n } : {}) });
+      m.sizes[sid] = { id: v.id, cents: priceOf(v), name: v.item_variation_data.name, onHand: n };
       said.push(`${it.name} has a new size, ${label}`);
       keep.push(v);
       dirty = true;
@@ -346,8 +439,9 @@ export async function pullFromSquare() {
       let sid = slug(label) || 'each';
       while (usedS.has(sid)) sid += '-2';
       usedS.add(sid);
-      sizes.push({ id: sid, label, price: priceOf(v) / 100 });
-      sizeMap[sid] = { id: v.id, cents: priceOf(v), name: v.item_variation_data.name };
+      const n = onHandOf(v);
+      sizes.push({ id: sid, label, price: priceOf(v) / 100, ...(n !== null ? { onHand: n } : {}) });
+      sizeMap[sid] = { id: v.id, cents: priceOf(v), name: v.item_variation_data.name, onHand: n };
     }
     const item = { id, name, sizes, desc: descOf(sq) };
     const img = imageOf(sq);
@@ -383,6 +477,7 @@ function applyOps(c, ops) {
     if (o.desc !== undefined) it.desc = o.desc;
     if (o.photo === null) delete it.photo; else if (o.photo) it.photo = o.photo;
     for (const [sid, price] of Object.entries(o.prices || {})) { const z = it.sizes.find(x => x.id === sid); if (z) z.price = price; }
+    for (const [sid, n] of Object.entries(o.onHand || {})) { const z = it.sizes.find(x => x.id === sid); if (z) { if (n === null) delete z.onHand; else z.onHand = n; } }
     for (const [sid, label] of Object.entries(o.labels || {})) { const z = it.sizes.find(x => x.id === sid); if (z) z.label = label; }
     if (o.dropSizes) it.sizes = it.sizes.filter(z => !o.dropSizes.includes(z.id));
     for (const z of o.addSizes || []) if (!it.sizes.some(x => x.id === z.id)) it.sizes.push({ ...z });

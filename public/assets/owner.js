@@ -1450,7 +1450,13 @@ function dayEditor(it, d) {
 
 // The every-day stock and hours, then the month calendar. Used in the stock sheet and inside the item editor.
 function stockBody(it) {
-  return `<div class="sc-defaults">
+  const many = it.sizes.length > 1;
+  return `<div class="f sc-onhand">
+      <span class="lbl">In stock right now</span>
+      <span class="sub">For same-day pickup. Square shows the same count, and sales in the shop lower it here too. Empty means not counted.</span>
+      ${it.sizes.map(z => `<div class="sc-day-row">${many ? `<label class="oh-lbl" for="oh-${esc(z.id)}">${esc(z.label)}</label>` : ''}<input class="fld" id="oh-${esc(z.id)}" type="number" min="0" max="9999" inputmode="numeric" data-oh="${esc(z.id)}" value="${z.onHand ?? ''}" placeholder="Not counted"${many ? '' : ' aria-label="In stock right now"'}><button type="button" class="btn soft sm" data-oh-save="${esc(z.id)}">Save</button></div>`).join('')}
+    </div>
+    <div class="sc-defaults">
       <div class="f sc-every">
         <label class="lbl" for="sc-def">Stock every day</label>
         <span class="sub">Empty means no limit</span>
@@ -1512,6 +1518,31 @@ async function saveStock(date, value) {
   }
 }
 
+// In stock right now for one size. Goes live, and to Square, right away.
+async function saveOnHand(sizeId, value) {
+  const it = S.content.menu[stk.gi].items[stk.ii];
+  const apply = target => {
+    const z = target && target.sizes.find(x => x.id === sizeId);
+    if (!z) return;
+    if (value === null) delete z.onHand; else { z.onHand = value; if (value > 0) delete target.hidden; }
+  };
+  const before = clone(it);
+  apply(it); apply(allItemsOf(S.live).find(x => x.id === it.id));
+  try {
+    const r = await api('/api/content', { op: 'onhand', id: it.id, sizeId, value });
+    S.status = r.status;
+    renderChrome();
+    const z = it.sizes.find(x => x.id === sizeId);
+    const name = it.sizes.length > 1 ? `${z.label} ${it.name}` : it.name;
+    if (r.squareNote) toast(r.squareNote, true);
+    else toast(value === null ? `${name}: not counted.` : `${name}: ${value} in stock.`);
+  } catch (err) {
+    Object.keys(it).forEach(k => delete it[k]); Object.assign(it, before);
+    toast(err.message, true);
+  }
+  drawStockSec();
+}
+
 async function saveTimes(date, win) {
   const it = S.content.menu[stk.gi].items[stk.ii];
   const apply = target => {
@@ -1568,6 +1599,13 @@ $('[data-sheet]').addEventListener('click', e => {
   if (t.closest('[data-wt-save]')) { const r = readPair('wt'); if (r.err) return toast(r.err, true); return saveTimes('', r.win); }
   if (t.closest('[data-wt-clear]')) return saveTimes('', null);
   if (t.closest('[data-sc-clear]')) return saveStock(stk.day, null);
+  const oh = t.closest('[data-oh-save]');
+  if (oh) {
+    const raw = $(`[data-oh="${oh.dataset.ohSave}"]`).value.trim();
+    const n = raw === '' ? null : Number.parseInt(raw, 10);
+    if (n !== null && !(n >= 0 && n <= 9999)) return toast('Use a number from 0 to 9999.', true);
+    return saveOnHand(oh.dataset.ohSave, n);
+  }
   if (t.closest('[data-sc-def-save]')) {
     const raw = $('[data-sc-def]').value.trim();
     const n = raw === '' ? 0 : Number.parseInt(raw, 10);
@@ -1580,6 +1618,7 @@ $('[data-sheet]').addEventListener('keydown', e => {
   if (e.target.closest('[data-stock-sec]')) e.preventDefault();
   if (e.target.matches('[data-sc-val]')) { e.preventDefault(); $('[data-sc-save]').click(); }
   if (e.target.matches('[data-sc-def]')) { e.preventDefault(); $('[data-sc-def-save]').click(); }
+  if (e.target.matches('[data-oh]')) { e.preventDefault(); $(`[data-oh-save="${e.target.dataset.oh}"]`).click(); }
 });
 
 function rerenderMenu(scrollTo) {

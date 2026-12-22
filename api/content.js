@@ -1,5 +1,5 @@
-import { pushSoldOut } from './_catalog.js';
-import { getContent, getDraftContent, saveDraftContent, setSoldOut, setStock, setItemTimes, draftStatus, checkPassword, requireOwner, readBody, clean } from './_store.js';
+import { pushSoldOut, pushOnHand } from './_catalog.js';
+import { getContent, getDraftContent, saveDraftContent, setSoldOut, setOnHand, setStock, setItemTimes, draftStatus, checkPassword, requireOwner, readBody, clean } from './_store.js';
 import { cleanContent } from '../public/assets/core.js';
 
 // GET: the live content for the website.
@@ -29,6 +29,17 @@ export default async function handler(req, res) {
         let squareNote;
         try { await pushSoldOut((await getContent()).menu, clean(body.id, 60)); }
         catch (err) { console.error('square sold out failed', err); squareNote = 'Saved here, but Square did not update. Mark it in Square too.' + (process.env.VERCEL_ENV === 'production' ? '' : ` (${err.message})`); }
+        return res.status(200).json({ ok: true, status: await draftStatus(), squareNote });
+      }
+      if (body.op === 'onhand') {
+        // In stock right now for one size; Square gets the same count. null = stop counting.
+        const v = body.value === null || body.value === '' ? null : Number.parseInt(body.value, 10);
+        if (v !== null && !(v >= 0 && v <= 9999)) return res.status(400).json({ error: 'Use a number from 0 to 9999.' });
+        const id = clean(body.id, 60), sizeId = clean(body.sizeId, 40);
+        if (!(await setOnHand(id, sizeId, v))) return res.status(404).json({ error: 'That item is not on the menu.' });
+        let squareNote;
+        try { await pushOnHand((await getContent()).menu, id, sizeId); }
+        catch (err) { console.error('square stock failed', err); squareNote = 'Saved here, but Square did not update. Change it in Square too.' + (process.env.VERCEL_ENV === 'production' ? '' : ` (${err.message})`); }
         return res.status(200).json({ ok: true, status: await draftStatus(), squareNote });
       }
       if (body.op === 'times') {

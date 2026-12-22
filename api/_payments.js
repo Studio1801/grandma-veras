@@ -1,6 +1,7 @@
 // Keeps our orders in step with Square: unpaid holds, payments that arrived, and pickup states.
 import { listOrders, setOrderStatus, isTestOrder } from './_store.js';
 import * as square from './_square.js';
+import { takeStock } from './_catalog.js';
 import { todayYMD, addDays } from '../public/assets/core.js';
 
 export const HOLD_MINUTES = 15;
@@ -39,6 +40,7 @@ export async function settleOne(o, now = Date.now()) {
     const again = await square.getOrder(o.square.orderId);
     const next = again.paid ? 'new' : 'expired';
     await setOrderStatus(o.id, next);
+    if (next === 'expired' && o.stockTaken) await takeStock(o, 1).catch(err => console.error('stock give back failed', err.message));
     return next;
   }
   return 'awaiting';

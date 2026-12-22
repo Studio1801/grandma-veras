@@ -192,6 +192,7 @@ export function priceLine(key, sizeId, qty, menu = MENU, serve = '') {
   if (how) out.serve = how;
   out.prepDays = prepDays(line.item);
   out.itemId = line.item.id;
+  out.sizeId = size.id;
   out.itemName = line.item.name;
   return out;
 }
@@ -454,7 +455,10 @@ export function cleanContent(input) {
         let sid = slug(label) || 'each';
         while (usedSizes.has(sid)) sid += '-2';
         usedSizes.add(sid);
-        sizes.push({ id: sid, label, price });
+        const size = { id: sid, label, price };
+        const oh = Number.parseInt(z.onHand, 10);
+        if (z.onHand !== undefined && z.onHand !== null && z.onHand !== '' && oh >= 0 && oh <= 9999) size.onHand = oh; // in stock right now, matches Square
+        sizes.push(size);
       }
       if (!sizes.length) continue;
       const item = { id, name, sizes };
