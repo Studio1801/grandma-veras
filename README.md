@@ -45,3 +45,10 @@ Data lives in the Google Sheet "Grandma Vera's Bakery - Website Data" (tabs Orde
 - Orders are rows; changing the Status column in the sheet shows in the dashboard. Ratings are rows. Menu, words, photos and hours are JSON in the Store tab.
 - Photos go to the Drive folder "Grandma Vera's website photos", shared view-only.
 - Without `SHEETS_URL` the server keeps data in memory (local testing only). Demo mode (`public/assets/local.js`) is off.
+
+## Owner sign in
+
+- First sign in uses the starter password `admin123`. The dashboard then makes the owner pick his own password (at least 8 characters) before it opens. After that, `admin123` stops working.
+- His password is stored in the sheet's Store tab under `owner_auth`, as a salted scrypt hash, never as plain text. He can change it under Website, Your password.
+- If he forgets it: delete the `owner_auth` value in the Store tab, and the starter password works again so he can pick a new one.
+- `OWNER_PASSWORD` and the private link key `OWNER_LINK_KEY` still work as Studio 1801's own way in. `OWNER_PASSWORD_2` is no longer used.

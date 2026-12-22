@@ -11,7 +11,7 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       if (req.query && req.query.all) {
-        if (!checkPassword(req.headers['x-owner-password'])) return res.status(401).json({ error: 'That password did not work.' });
+        if (!(await checkPassword(req.headers['x-owner-password']))) return res.status(401).json({ error: 'That password did not work.' });
         return res.status(200).json({ ratings: await listRatings() });
       }
       const id = clean(req.query && req.query.o, 20);

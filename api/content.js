@@ -8,7 +8,7 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'GET') {
     try {
-      if (req.query && req.query.draft && checkPassword(req.headers['x-owner-password'])) {
+      if (req.query && req.query.draft && (await checkPassword(req.headers['x-owner-password']))) {
         const [draft, live, status] = await Promise.all([getDraftContent(), getContent(), draftStatus()]);
         return res.status(200).json({ content: draft || live, status });
       }

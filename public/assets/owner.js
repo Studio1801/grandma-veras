@@ -1863,6 +1863,15 @@ function renderSite() {
           ${b.gallery ? `<div data-gallery>${galleryHTML()}</div>` : ''}
         </div>
       </section>`).join('')}
+      <section class="set-row">
+        <div class="set-label"><h2>Your password</h2><p>The one you use to sign in to this dashboard.</p></div>
+        <form class="set-fields pw-change" data-pw-change>
+          <div class="f"><label class="lbl" for="cpw">New password</label><input class="fld" id="cpw" type="password" autocomplete="new-password" minlength="8" required></div>
+          <div class="f"><label class="lbl" for="cpw2">Type it again</label><input class="fld" id="cpw2" type="password" autocomplete="new-password" minlength="8" required></div>
+          <p class="ow-err" data-pw-err></p>
+          <div><button type="submit" class="btn soft">Change password</button></div>
+        </form>
+      </section>
       <section class="set-row quiet">
         <div class="set-label"><h2>This device</h2><p>You stay signed in here until you sign out.</p></div>
         <div><button type="button" class="btn soft" data-signout>Sign out</button></div>
@@ -2203,6 +2212,64 @@ function showDown() {
   wait.querySelector('[data-retry]').addEventListener('click', () => location.reload());
 }
 
+// Saves a new owner password. Signed in with the current one (or the starter one the first time).
+async function saveNewPassword(pw, pw2) {
+  if (pw.length < 8) throw new Error('Use at least 8 characters.');
+  if (pw !== pw2) throw new Error('The two passwords are not the same.');
+  let r;
+  try { r = await fetch('/api/owner-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password, newPassword: pw }) }); }
+  catch { throw new Error('Could not reach the website. Try again.'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'Could not save it just now. Try again.');
+  password = pw;
+  store.set(pw);
+}
+
+// First sign in with the starter password: he picks his own before the dashboard opens.
+function askNewPassword() {
+  const wrap = $('[data-login-wrap]');
+  wrap.classList.remove('is-auto');
+  $('[data-login]').hidden = true;
+  const form = $('[data-setpw]');
+  form.hidden = false;
+  setTimeout(() => $('#npw').focus(), 50);
+}
+$('[data-setpw]').addEventListener('submit', async e => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const err = $('[data-setpw-err]');
+  const btn = $('button', form);
+  err.textContent = '';
+  btn.disabled = true;
+  btn.textContent = 'Saving\u2026';
+  try {
+    await saveNewPassword($('#npw').value, $('#npw2').value);
+    btn.textContent = 'Opening\u2026';
+    await openDashboard();
+  } catch (x) {
+    err.textContent = x.message;
+    btn.disabled = false;
+    btn.textContent = 'Save and open the dashboard';
+  }
+});
+
+document.addEventListener('submit', async e => {
+  const form = e.target.closest('[data-pw-change]');
+  if (!form) return;
+  e.preventDefault();
+  const err = $('[data-pw-err]', form);
+  const btn = $('button', form);
+  err.textContent = '';
+  btn.disabled = true;
+  btn.textContent = 'Saving\u2026';
+  try {
+    await saveNewPassword($('#cpw', form).value, $('#cpw2', form).value);
+    form.reset();
+    toast('Password changed. Use the new one next time you sign in.');
+  } catch (x) { err.textContent = x.message; }
+  finally { btn.disabled = false; btn.textContent = 'Change password'; }
+});
+
 const loginForm = $('[data-login]');
 loginForm.addEventListener('submit', async e => {
   e.preventDefault();
@@ -2214,8 +2281,14 @@ loginForm.addEventListener('submit', async e => {
   try {
     const pw = $('#pw').value;
     const r = await fetch('/api/owner-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
-    if (!r.ok) { err.textContent = 'That password did not work.'; loginForm.classList.remove('shake'); void loginForm.offsetWidth; loginForm.classList.add('shake'); return; }
+    if (!r.ok) {
+      if (r.status === 401) { err.textContent = 'That password did not work.'; loginForm.classList.remove('shake'); void loginForm.offsetWidth; loginForm.classList.add('shake'); }
+      else err.textContent = 'Could not reach the website. Try again.';
+      return;
+    }
+    const info = await r.json().catch(() => ({}));
     password = pw;
+    if (info.mustChange) { askNewPassword(); return; }
     store.set(pw);
     await openDashboard();
   } catch {
@@ -2238,6 +2311,11 @@ if (password) {
   wrap.classList.add('is-auto');
   const showForm = () => wrap.classList.remove('is-auto');
   fetch('/api/owner-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) })
-    .then(r => (r.ok ? openDashboard().catch(showDown) : (store.clear(), (password = ''), showForm())))
+    .then(async r => {
+      if (!r.ok) { if (r.status === 401) { store.clear(); password = ''; } return showForm(); }
+      const info = await r.json().catch(() => ({}));
+      if (info.mustChange) return askNewPassword();
+      return openDashboard().catch(showDown);
+    })
     .catch(showForm);
 }

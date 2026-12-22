@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual, scryptSync, randomBytes } from 'node:crypto';
 import { DEFAULT_HOURS, DEFAULT_CONTENT, upgradeContent, cleanContent } from '../public/assets/core.js';
 
 // The site's data lives in a Google Sheet ("Grandma Vera's Bakery - Website Data"), reached through its Apps Script web app.
@@ -148,12 +148,39 @@ export async function addRating(id, rating) { return sheets('ratings.add', { id,
 export async function listRatings() { return (await sheets('ratings.list')) || []; }
 
 /* Helpers */
-// The owner gets in with the password, or with the private link key (OWNER_LINK_KEY) that opens the dashboard directly.
-export function checkPassword(given) {
-  if (typeof given !== 'string' || !given) return false;
-  const a = createHash('sha256').update(given).digest();
-  return [process.env.OWNER_PASSWORD, process.env.OWNER_PASSWORD_2, process.env.OWNER_LINK_KEY].filter(Boolean)
-    .some(expected => timingSafeEqual(a, createHash('sha256').update(expected).digest()));
+// Sign in. The first time, the owner uses the starter password (admin123), and the dashboard then asks him to pick his own.
+// His password is kept in the sheet's Store tab as a salted scrypt hash (key owner_auth), never as plain text.
+// Once he has picked one, the starter password stops working. OWNER_PASSWORD and the private link key (OWNER_LINK_KEY)
+// stay as Studio 1801's own way in, for support.
+export const STARTER_PASSWORD = 'admin123';
+let authMemo = { at: 0, value: undefined };
+async function ownerAuth() {
+  if (authMemo.value !== undefined && Date.now() - authMemo.at < 30000) return authMemo.value;
+  const value = (await readKeys('owner_auth'))[0];
+  authMemo = { at: Date.now(), value };
+  return value;
+}
+const same = (x, y) => x.length === y.length && timingSafeEqual(x, y);
+const sha = v => createHash('sha256').update(v).digest();
+
+// Returns 'owner' (his own password), 'setup' (starter password, his own not picked yet), 'studio' (Studio 1801), or false.
+export async function checkPassword(given) {
+  if (typeof given !== 'string' || !given || given.length > 200) return false;
+  const a = sha(given);
+  if ([process.env.OWNER_PASSWORD, process.env.OWNER_LINK_KEY].filter(Boolean).some(e => same(a, sha(e)))) return 'studio';
+  const auth = await ownerAuth();
+  if (auth && auth.hash) {
+    const h = scryptSync(given, Buffer.from(auth.salt, 'hex'), 32);
+    return same(h, Buffer.from(auth.hash, 'hex')) ? 'owner' : false;
+  }
+  return same(a, sha(STARTER_PASSWORD)) ? 'setup' : false;
+}
+
+export async function setOwnerPassword(pw) {
+  const salt = randomBytes(16);
+  const value = { salt: salt.toString('hex'), hash: scryptSync(pw, salt, 32).toString('hex'), at: new Date().toISOString() };
+  await writeKeys({ owner_auth: value });
+  authMemo = { at: Date.now(), value };
 }
 
 export function clean(value, max = 200) {
@@ -170,7 +197,7 @@ export async function readBody(req) {
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export async function requireOwner(req, res) {
-  if (checkPassword(req.headers['x-owner-password'])) return true;
+  if (await checkPassword(req.headers['x-owner-password'])) return true;
   await sleep(600);
   res.status(401).json({ error: 'That password did not work.' });
   return false;

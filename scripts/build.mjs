@@ -265,6 +265,18 @@ const ownerBody = `<div class="ow" data-owner>
       <button class="btn primary lg" type="submit">Sign in</button>
       <a class="ow-login-back" href="/">Back to the website</a>
     </form>
+    <form class="ow-login-card ow-setpw" data-setpw hidden>
+      <img class="ow-login-logo" src="/logo.png" width="290" height="238" alt="">
+      <h1>Welcome in</h1>
+      <p class="ow-login-sub">Pick your own password</p>
+      <p class="ow-setpw-note">The starter password stops working once you save this. Use at least 8 characters, and keep it somewhere safe.</p>
+      <label class="lbl" for="npw">New password</label>
+      <input class="fld" id="npw" type="password" autocomplete="new-password" minlength="8" required>
+      <label class="lbl" for="npw2">Type it again</label>
+      <input class="fld" id="npw2" type="password" autocomplete="new-password" minlength="8" required>
+      <p class="ow-err" data-setpw-err></p>
+      <button class="btn primary lg" type="submit">Save and open the dashboard</button>
+    </form>
     <p class="ow-login-wait" aria-live="polite"><img src="/logo.png" width="290" height="238" alt="">Opening your dashboard</p>
   </div>
   <div class="ow-app" data-dash data-tab="orders" hidden>

@@ -992,3 +992,10 @@ body.lp-open .mn-price { grid-column: 2; justify-self: start; font-size: 16px; }
 .rvw-src.sample { background: #f5e6c8; color: var(--wheat-ink); }
 .rvw-filter .rvw-clear { margin-left: auto; background: transparent !important; box-shadow: none; color: var(--ink-3); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .rvw-filter .rvw-clear { color: var(--band-ink); opacity: .85; } .rvw-filter .rvw-clear:hover { opacity: 1; }
+
+/* First sign in: pick your own password */
+.ow-setpw .ow-login-sub { margin-bottom: 18px; }
+.ow-setpw-note { margin: 0 0 26px; color: var(--ink-2); font-size: 15.5px; line-height: 1.5; text-align: center; }
+.ow-setpw .fld + .lbl { margin-top: 16px; }
+.pw-change { display: grid; gap: 14px; max-width: 420px; }
+.pw-change .ow-err { margin-top: 0; }
