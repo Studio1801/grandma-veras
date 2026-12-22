@@ -58,6 +58,10 @@ export async function getDraftContent() { const c = (await readKeys('draft_conte
 export async function saveDraftContent(data) { await writeKeys({ draft_content: data }); return data; }
 export async function saveLiveContent(data) { await writeKeys({ content: data }); return data; }
 
+/* The owner's Square access from the connect link (tokens are encrypted, see square-connect.js) */
+export async function getSquareAuth() { return (await readKeys('square_auth'))[0]; }
+export async function saveSquareAuth(data) { await writeKeys({ square_auth: data }); return data; }
+
 /* Review settings the rating page needs (the Google link) */
 export async function getReviewSettings() { return (await readKeys('reviews'))[0] || {}; }
 export async function saveReviewSettings(data) { await writeKeys({ reviews: data }); return data; }
