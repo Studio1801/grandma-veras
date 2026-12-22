@@ -110,10 +110,8 @@ export async function createPaymentLink(order, { origin }) {
       redirect_url: `${origin}/thanks?o=${order.id}`,
       ask_for_shipping_address: false
     },
-    pre_populated_data: {
-      ...(order.customer.email ? { buyer_email: order.customer.email } : {}),
-      ...(e164(order.customer.phone) ? { buyer_phone_number: e164(order.customer.phone) } : {})
-    },
+    // No pre_populated_data: Square refuses it alongside a pickup fulfillment. The customer's name, phone
+    // and email travel in the pickup recipient instead.
     payment_note: `Grandma Vera's online order ${order.id}`
   };
   const data = await call('POST', '/v2/online-checkout/payment-links', body);
