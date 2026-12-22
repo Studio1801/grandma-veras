@@ -6,10 +6,14 @@ import { itemIdOf, priceLine, pickupSpots, spotWindow, upcomingDates, prettyDate
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const makeId = () => 'GV-' + Array.from({ length: 5 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
 
+// One read of the day's orders per request, shared by the checks below.
+let dayMemo = new Map();
+const dayOrders = date => { if (!dayMemo.has(date)) dayMemo.set(date, listOrders(date)); return dayMemo.get(date); };
+
 // How many of each item are already promised for a pickup day (cancelled orders don't count).
 async function itemUsage(date) {
   const used = {};
-  for (const o of await listOrders(date)) {
+  for (const o of await dayOrders(date)) {
     if (o.pickup.date !== date || o.status === 'cancelled') continue;
     for (const i of o.items || []) used[itemIdOf(i.key || i.itemId || '')] = (used[itemIdOf(i.key || i.itemId || '')] || 0) + i.qty;
   }
@@ -19,7 +23,7 @@ async function itemUsage(date) {
 // How many live orders already sit in each time slot of a day at a spot.
 async function slotCounts(date, spotId) {
   const counts = {};
-  for (const o of await listOrders(date)) {
+  for (const o of await dayOrders(date)) {
     if (o.pickup.date !== date || o.pickup.spot !== spotId || o.status === 'cancelled' || !o.pickup.time) continue;
     counts[o.pickup.time] = (counts[o.pickup.time] || 0) + 1;
   }
@@ -28,6 +32,7 @@ async function slotCounts(date, spotId) {
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
+  dayMemo = new Map();
 
   // GET ?date=&spot= tells the order form which time slots are already full.
   if (req.method === 'GET') {
@@ -35,12 +40,12 @@ export default async function handler(req, res) {
     const spot = clean(req.query && req.query.spot, 40);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !spot) return res.status(400).json({ error: 'Pick a spot and a day.' });
     try {
-      const hours = await getHours();
+      const [hours, menu] = await Promise.all([getHours(), getMenu(), dayOrders(date)]);
       const { max } = slotSettings(hours);
       const slots = pickupSlots(hours, spot, date);
       const used = await itemUsage(date);
       const left = {};
-      for (const g of (await getMenu())) for (const it of g.items) { const cap = stockFor(it, date); if (cap !== null) left[it.id] = Math.max(0, cap - (used[it.id] || 0)); }
+      for (const g of menu) for (const it of g.items) { const cap = stockFor(it, date); if (cap !== null) left[it.id] = Math.max(0, cap - (used[it.id] || 0)); }
       if (!max || !slots.length) return res.status(200).json({ slots, full: [], left });
       const counts = await slotCounts(date, spot);
       return res.status(200).json({ slots, full: slots.filter(t => (counts[t] || 0) >= max), left });
@@ -63,8 +68,11 @@ export default async function handler(req, res) {
   const errors = {};
   const items = [];
   let menu;
-  try { menu = await getMenu(); } catch (err) {
-    console.error('content read failed', err);
+  let hours;
+  const wantDate = clean(body.date, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(wantDate)) dayOrders(wantDate).catch(() => {});
+  try { [menu, hours] = await Promise.all([getMenu(), getHours()]); } catch (err) {
+    console.error('menu or hours read failed', err);
     return res.status(500).json({ error: 'We could not take the order right now. Please call 240-994-6434.' });
   }
   for (const line of Array.isArray(body.items) ? body.items.slice(0, 60) : []) {
@@ -87,11 +95,6 @@ export default async function handler(req, res) {
   const email = clean(body.email, 120);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Check the email address.';
 
-  let hours;
-  try { hours = await getHours(); } catch (err) {
-    console.error('hours read failed', err);
-    return res.status(500).json({ error: 'We could not take the order right now. Please call 240-994-6434.' });
-  }
 
   const spot = pickupSpots(hours).find(s => s.id === body.spot);
   const date = clean(body.date, 10);
