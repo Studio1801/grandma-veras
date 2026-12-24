@@ -40,7 +40,7 @@ function unlock(b64) {
 async function square(method, path, { token, body } = {}) {
   const r = await fetch(BASE() + path, { method, headers: { 'Square-Version': VERSION, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`Square ${path.split('?')[0]}: ${(data.errors || []).map(e => e.code).join(', ') || data.error || r.status}`);
+  if (!r.ok) throw new Error(`Square ${path.split('?')[0]}: ${(data.errors || []).map(e => [e.code, e.detail].filter(Boolean).join(' ')).join(', ') || data.message || data.error || r.status}`);
   return data;
 }
 const record = (t, old = {}) => ({ ...old, merchantId: t.merchant_id, expiresAt: t.expires_at, renewedAt: new Date().toISOString(), access: lock(t.access_token), refresh: t.refresh_token ? lock(t.refresh_token) : old.refresh });
