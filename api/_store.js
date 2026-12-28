@@ -1,15 +1,22 @@
 import { createHash, timingSafeEqual, scryptSync, randomBytes } from 'node:crypto';
+import { hasDb, run as database, copyIn } from './_db.js';
 import { DEFAULT_HOURS, DEFAULT_CONTENT, upgradeContent, cleanContent } from '../public/assets/core.js';
 
-// The site's data lives in a Google Sheet ("Grandma Vera's Bakery - Website Data"), reached through its Apps Script web app.
-// Orders and ratings are rows the owner can read in the sheet; the menu, words, photos and hours are saved in its Store tab.
+// The site's data lives in a Neon database when one is connected (DATABASE_URL, see _db.js). Without one it uses the
+// Google Sheet ("Grandma Vera's Bakery - Website Data") through its Apps Script web app, as before.
+// Uploaded photos are always kept in the Drive folder by that script; only their address is saved with the menu.
 // Owner edits go to draft_content and draft_hours first, and only become live when he presses Publish.
-// Without SHEETS_URL (local testing) everything is kept in memory.
+// Without either (local testing) everything is kept in memory.
 
 const SHEETS_URL = process.env.SHEETS_URL || '';
 const SHEETS_SECRET = process.env.SHEETS_SECRET || '';
 
 async function sheets(action, payload = {}) {
+  if (hasDb() && action !== 'photo.save') return database(action, payload);
+  return sheetCall(action, payload);
+}
+
+async function sheetCall(action, payload = {}) {
   if (!SHEETS_URL) return mem(action, payload);
   const r = await fetch(SHEETS_URL, {
     method: 'POST',
@@ -251,4 +258,31 @@ export async function requireOwner(req, res) {
   await sleep(600);
   res.status(401).json({ error: 'That password did not work.' });
   return false;
+}
+
+// Moves everything from the Google Sheet into the database, then reads it back and compares.
+const MOVES = ['content', 'hours', 'draft_content', 'draft_hours', 'reviews', 'owner_auth', 'square_auth', 'square_map', 'square_refunds'];
+export async function copyFromSheet() {
+  const keys = [...MOVES, ...MOVES.map(k => 'test_' + k)];
+  const got = await sheetCall('get', { keys });
+  // The whole menu, words and hours go in, even if he never changed the ones the site started with.
+  if (!got.content) got.content = JSON.stringify(DEFAULT_CONTENT);
+  if (!got.hours) got.hours = JSON.stringify(DEFAULT_HOURS);
+  const values = Object.fromEntries(keys.map(k => [k, got[k] || null]));
+  await database('set', { values });
+  const orders = (await sheetCall('orders.list', { from: '' }) || []).filter(Boolean);
+  const ratings = (await sheetCall('ratings.list')) || [];
+  await copyIn({ orders, ratings }, o => (o.test === true || isTestOrder(o) ? 'test' : 'live'));
+  const back = await database('get', { keys });
+  const [live, test] = [await database('orders.list', {}, 'live'), await database('orders.list', {}, 'test')];
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const byId = Object.fromEntries([...live, ...test].map(o => [o.id, o]));
+  return {
+    parts: keys.filter(k => values[k]).length,
+    partsMatch: keys.every(k => (back[k] || null) === values[k]),
+    orders: orders.length,
+    ordersMatch: orders.every(o => same({ ...o, status: 0 }, { ...byId[o.id], status: 0 }) && byId[o.id].status === (o.status || 'new')),
+    ratings: ratings.length,
+    ratingsMatch: (await database('ratings.list', {}, 'live')).filter(r => ratings.some(x => x.id === r.id)).length === new Set(ratings.map(r => r.id)).size
+  };
 }
