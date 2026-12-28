@@ -1,5 +1,4 @@
-import { createHash, timingSafeEqual, scryptSync, randomBytes } from 'node:crypto';
-import { hasDb, run as database, copyIn } from './_db.js';
+import { hasDb, run as database } from './_db.js';
 import { DEFAULT_HOURS, DEFAULT_CONTENT, upgradeContent, cleanContent } from '../public/assets/core.js';
 
 // The site's data lives in a Neon database when one is connected (DATABASE_URL, see _db.js). Without one it uses the
@@ -79,10 +78,22 @@ export async function saveLiveContent(data) { await writeKeys({ content: data })
 /* Square item list link: which Square item and price option each menu item and size is (see _catalog.js) */
 export async function getSquareMap() { return (await readKeys('square_map'))[0] || { items: {} }; }
 export async function saveSquareMap(map) { await writeKeys({ square_map: map }); return map; }
+/* The owner's Square access from the connect link (tokens are encrypted, see square-connect.js) */
+export async function getSquareAuth() { return (await readKeys('square_auth'))[0]; }
+export async function saveSquareAuth(data) { await writeKeys({ square_auth: data }); return data; }
 
 /* Review settings the rating page needs (the Google link) */
 export async function getReviewSettings() { return (await readKeys('reviews'))[0] || {}; }
 export async function saveReviewSettings(data) { await writeKeys({ reviews: data }); return data; }
+
+/* His replies to ratings: { [order id]: { text, at } } */
+export async function getReplies() { return (await readKeys('replies'))[0] || {}; }
+export async function saveReply(id, reply) {
+  const all = await getReplies();
+  if (reply) all[id] = reply; else delete all[id];
+  await writeKeys({ replies: all });
+  return all;
+}
 
 /* Draft, preview and publish */
 export async function draftStatus() {
@@ -202,41 +213,6 @@ export async function addRating(id, rating) { return sheets('ratings.add', { id,
 export async function listRatings() { return (await sheets('ratings.list')) || []; }
 
 /* Helpers */
-// Sign in. The first time, the owner uses the starter password (admin123), and the dashboard then asks him to pick his own.
-// His password is kept in the sheet's Store tab as a salted scrypt hash (key owner_auth), never as plain text.
-// Once he has picked one, the starter password stops working. OWNER_PASSWORD and the private link key (OWNER_LINK_KEY)
-// stay as Studio 1801's own way in, for support.
-export const STARTER_PASSWORD = 'admin123';
-let authMemo = { at: 0, value: undefined };
-async function ownerAuth() {
-  if (authMemo.value !== undefined && Date.now() - authMemo.at < 30000) return authMemo.value;
-  const value = (await readKeys('owner_auth'))[0];
-  authMemo = { at: Date.now(), value };
-  return value;
-}
-const same = (x, y) => x.length === y.length && timingSafeEqual(x, y);
-const sha = v => createHash('sha256').update(v).digest();
-
-// Returns 'owner' (his own password), 'setup' (starter password, his own not picked yet), 'studio' (Studio 1801), or false.
-export async function checkPassword(given) {
-  if (typeof given !== 'string' || !given || given.length > 200) return false;
-  const a = sha(given);
-  if ([process.env.OWNER_PASSWORD, process.env.OWNER_LINK_KEY].filter(Boolean).some(e => same(a, sha(e)))) return 'studio';
-  const auth = await ownerAuth();
-  if (auth && auth.hash) {
-    const h = scryptSync(given, Buffer.from(auth.salt, 'hex'), 32);
-    return same(h, Buffer.from(auth.hash, 'hex')) ? 'owner' : false;
-  }
-  return same(a, sha(STARTER_PASSWORD)) ? 'setup' : false;
-}
-
-export async function setOwnerPassword(pw) {
-  const salt = randomBytes(16);
-  const value = { salt: salt.toString('hex'), hash: scryptSync(pw, salt, 32).toString('hex'), at: new Date().toISOString() };
-  await writeKeys({ owner_auth: value });
-  authMemo = { at: Date.now(), value };
-}
-
 export function clean(value, max = 200) {
   if (value === undefined || value === null) return '';
   return String(value).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -249,49 +225,3 @@ export async function readBody(req) {
 }
 
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-export async function requireOwner(req, res) {
-  if (await checkPassword(req.headers['x-owner-password'])) return true;
-  await sleep(600);
-  res.status(401).json({ error: 'That password did not work.' });
-  return false;
-}
-
-// Moves the live site's data from the Google Sheet into the database, then reads both and compares. The sheet is only read.
-const MOVES = ['content', 'hours', 'draft_content', 'draft_hours', 'reviews', 'owner_auth', 'square_auth', 'square_map', 'square_refunds'];
-async function sheetData() {
-  const got = await sheetCall('get', { keys: MOVES });
-  // The whole menu, words and hours go in, even if he never changed the ones the site started with.
-  if (!got.content) got.content = JSON.stringify(DEFAULT_CONTENT);
-  if (!got.hours) got.hours = JSON.stringify(DEFAULT_HOURS);
-  return {
-    values: Object.fromEntries(MOVES.map(k => [k, got[k] || null])),
-    orders: ((await sheetCall('orders.list', { from: '' })) || []).filter(Boolean),
-    ratings: (await sheetCall('ratings.list')) || []
-  };
-}
-const isTest = o => o.test === true || isTestOrder(o);
-
-export async function copyFromSheet() {
-  const { values, orders, ratings } = await sheetData();
-  await database('set', { values });
-  await copyIn({ orders, ratings }, o => (isTest(o) ? 'test' : 'live'));
-  return compareWithSheet();
-}
-
-export async function compareWithSheet() {
-  const { values, orders, ratings } = await sheetData();
-  const back = await database('get', { keys: MOVES });
-  const byId = Object.fromEntries((await database('orders.list', {}, 'live')).map(o => [o.id, o]));
-  const rated = new Set((await database('ratings.list', {}, 'live')).map(r => r.id));
-  const real = orders.filter(o => !isTest(o));
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  return {
-    parts: MOVES.filter(k => values[k]),
-    partsDifferent: MOVES.filter(k => (back[k] || null) !== values[k]),
-    orders: real.length,
-    ordersMatch: real.every(o => byId[o.id] && same({ ...o, status: o.status || 'new' }, { ...byId[o.id] })),
-    ratings: ratings.length,
-    ratingsMatch: ratings.every(r => rated.has(r.id))
-  };
-}

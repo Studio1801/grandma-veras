@@ -1,6 +1,7 @@
-import { draftStatus, publishDrafts, discardDrafts, requireOwner, readBody, getContent } from './_store.js';
+import { draftStatus, publishDrafts, discardDrafts, readBody, getContent } from './_store.js';
 import * as square from './_square.js';
 import { pushMenu } from './_catalog.js';
+import { requireOwner } from './_private.js';
 
 // Owner only. GET: is there a draft? POST { action: 'publish' } puts the draft live. POST { action: 'discard' } throws it away.
 export default async function handler(req, res) {

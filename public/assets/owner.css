@@ -1016,3 +1016,16 @@ body.lp-open .mn-price { grid-column: 2; justify-self: start; font-size: 16px; }
 .sc-onhand { margin: 0 0 22px; display: grid; gap: 8px; }
 .sc-onhand .sc-day-row { max-width: 460px; }
 .sc-onhand .oh-lbl { flex: 0 0 96px; font-weight: 600; }
+
+/* Devices, login and sign out, under every tab (the standard login's buttons) */
+.ow-main { padding-bottom: 56px; }
+body.has-dock .ow-main { padding-bottom: 56px; }
+.ow .dl-foot { max-width: 1160px; margin: 0 auto; padding: 18px clamp(16px, 4vw, 44px) 40px; color: var(--ink-2); font-size: 16px; }
+body.has-dock .ow .dl-foot { padding-bottom: 150px; }
+body.lp-open .ow .dl-foot { max-width: none; margin-right: calc(var(--lpw) + 16px); }
+@media (max-width: 820px) {
+  .ow .dl-foot { justify-content: center; padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+  body.has-dock .ow .dl-foot { padding-bottom: 240px; }
+  .pg-head .pg-actions { flex-wrap: wrap; }
+  .ow .dl-foot [role=status]:empty { display: none; }
+}

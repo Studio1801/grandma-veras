@@ -1,4 +1,5 @@
-import { getHours, getDraftHours, saveDraftHours, draftStatus, checkPassword, requireOwner, clean, readBody } from './_store.js';
+import { getHours, getDraftHours, saveDraftHours, draftStatus, clean, readBody } from './_store.js';
+import { requireOwner } from './_private.js';
 import { DAYS, isValidHours, slotSettings } from '../public/assets/core.js';
 
 // GET: live hours. GET ?draft=1 (owner): draft or live, plus draft status. POST (owner): save to the draft.
@@ -7,7 +8,8 @@ export default async function handler(req, res) {
 
   if (req.method === 'GET') {
     try {
-      if (req.query && req.query.draft && (await checkPassword(req.headers['x-owner-password']))) {
+      if (req.query && req.query.draft) {
+        if (!(await requireOwner(req, res))) return;
         const [draft, live, status] = await Promise.all([getDraftHours(), getHours(), draftStatus()]);
         return res.status(200).json({ hours: draft || live, status });
       }

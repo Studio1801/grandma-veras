@@ -76,7 +76,7 @@ const footer = `<footer class="site-foot">
   </div>
   <div class="wrap foot-base">
     <span class="foot-sign"><img class="mark" src="/logo.png" width="290" height="238" alt="" loading="lazy"><span>Grandma Vera's Bakery, family recipes since 1994</span></span>
-    <nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/owner" rel="nofollow">Owner sign in</a></nav>
+    <nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
   </div>
 </footer>`;
 
@@ -257,29 +257,7 @@ const hours = page({
 
 /* Owner */
 const ownerBody = `<div class="ow" data-owner>
-  <div class="ow-login" data-login-wrap>
-    <form class="ow-login-card" data-login>
-      <img class="ow-login-logo" src="/logo.png" width="290" height="238" alt="">
-      <h1>Grandma Vera's</h1>
-      <p class="ow-login-sub">Owner</p>
-      <label class="lbl" for="pw">Password</label>
-      <input class="fld" id="pw" type="password" autocomplete="current-password" required>
-      <p class="ow-err" data-login-err></p>
-      <button class="btn primary lg" type="submit">Sign in</button>
-      <a class="ow-login-back" href="/">Back to the website</a>
-    </form>
-    <form class="ow-login-card ow-setpw" data-setpw hidden>
-      <img class="ow-login-logo" src="/logo.png" width="290" height="238" alt="">
-      <h1>Welcome in</h1>
-      <p class="ow-login-sub">Pick your own password</p>
-      <p class="ow-setpw-note">The starter password stops working once you save this. Use at least 8 characters, and keep it somewhere safe.</p>
-      <label class="lbl" for="npw">New password</label>
-      <input class="fld" id="npw" type="password" autocomplete="new-password" minlength="8" required>
-      <label class="lbl" for="npw2">Type it again</label>
-      <input class="fld" id="npw2" type="password" autocomplete="new-password" minlength="8" required>
-      <p class="ow-err" data-setpw-err></p>
-      <button class="btn primary lg" type="submit">Save and open the dashboard</button>
-    </form>
+  <div class="ow-login is-auto" data-wait>
     <p class="ow-login-wait" aria-live="polite"><img src="/logo.png" width="290" height="238" alt="">Opening your dashboard</p>
   </div>
   <div class="ow-app" data-dash data-tab="orders" hidden>
@@ -299,25 +277,27 @@ const ownerBody = `<div class="ow" data-owner>
       </div>
     </header>
     <div class="ow-main" id="dash-main" tabindex="-1">
-      <section class="ow-view" data-v="orders"></section>
-      <section class="ow-view" data-v="menu" hidden></section>
-      <section class="ow-view" data-v="hours" hidden></section>
-      <section class="ow-view" data-v="site" hidden></section>
-      <section class="ow-view" data-v="reviews" hidden></section>
+      <section class="ow-view" data-private data-v="orders"></section>
+      <section class="ow-view" data-private data-v="menu" hidden></section>
+      <section class="ow-view" data-private data-v="hours" hidden></section>
+      <section class="ow-view" data-private data-v="site" hidden></section>
+      <section class="ow-view" data-private data-v="reviews" hidden></section>
     </div>
+    <footer class="dl-foot"><span role="status" id="dl-say"></span><button type="button" id="dl-devs" hidden>Approved devices</button><button type="button" id="dl-login" hidden>Change your login</button><button type="button" id="dl-out" hidden>Sign out</button></footer>
   </div>
-  <div class="ow-dock" data-dock aria-live="polite"></div>
-  <aside class="ow-sheet" data-sheet hidden aria-modal="true" role="dialog" aria-labelledby="sheet-title"></aside>
+  <div class="ow-dock" data-private data-dock aria-live="polite"></div>
+  <aside class="ow-sheet" data-private data-sheet hidden aria-modal="true" role="dialog" aria-labelledby="sheet-title"></aside>
   <div class="ow-shade" data-shade hidden></div>
-  <div class="ow-preview" data-preview hidden role="dialog" aria-modal="true" aria-label="Preview of the website"></div>
-  <div class="ow-modal" data-modal hidden></div>
-  <p class="ow-toast" data-toast role="status" aria-live="polite"></p>
+  <div class="ow-preview" data-private data-preview hidden role="dialog" aria-modal="true" aria-label="Preview of the website"></div>
+  <div class="ow-modal" data-private data-modal hidden></div>
+  <p class="ow-toast" data-private data-toast role="status" aria-live="polite"></p>
 </div>`;
 
+// Only sent to approved devices, by api/_dash/owner.js, so it is never in public/. The sign in screens go in #gate.
 const owner = page({
   path: '/owner', title: "Owner | Grandma Vera's Bakery", description: 'Owner dashboard.',
-  scripts: ['owner.js'], styles: ['owner.css'], noindex: true, bare: true, body: ownerBody
-});
+  scripts: ['owner.js'], styles: ['owner.css', 'dash-login.css'], noindex: true, bare: true, body: ownerBody
+}).replace('</main>', `</main>\n<div id="gate" hidden></div>\n<script>/*DASH*/</script>\n<script src="/assets/dash-login.js?v=${v}"></script>`);
 
 /* Legal */
 const privacy = page({
@@ -384,6 +364,9 @@ const thanks = page({
   body: `<section class="thanks-page"><div class="wrap"><div class="ticket-wrap" data-thanks aria-live="polite"><p class="thanks-wait"><span class="thanks-dot" aria-hidden="true"></span>Loading your order\u2026</p></div></div></section>`
 });
 
-const pages = { 'thanks.html': thanks, 'review.html': review, 'index.html': home, 'hours.html': hours, 'owner.html': owner, 'privacy.html': privacy, 'terms.html': terms, '404.html': notFound };
+const pages = { 'thanks.html': thanks, 'review.html': review, 'index.html': home, 'hours.html': hours, 'privacy.html': privacy, 'terms.html': terms, '404.html': notFound };
 for (const [name, html] of Object.entries(pages)) writeFileSync(join(out, name), html);
+// The dashboard's server file reads these two.
+writeFileSync(join(out, '../api/_owner.html'), owner);
+writeFileSync(join(out, '../404.html'), notFound);
 console.log('built', Object.keys(pages).join(', '));

@@ -1,6 +1,6 @@
 // Ordering straight from the menu sheets: add dishes, then check out in a side panel.
 import { MENU, priceLine, money, pickupSpots, upcomingDates, spotWindow, prettyDate, pickupSlots, fmtTime, SERVE, pickupRange, rangeLabel, todayYMD } from './core.js';
-import { loadHours, TEST_MODE, ownerHeaders } from './site.js';
+import { loadHours, TEST_MODE } from './site.js';
 
 const STORE = 'gv-cart';
 const PENDING = 'gv-pending-order';
@@ -372,7 +372,7 @@ form.addEventListener('submit', async e => {
   btn.disabled = true;
   btn.textContent = 'Sending\u2026';
   try {
-    const headers = { 'Content-Type': 'application/json', ...(TEST_MODE.on ? ownerHeaders() : {}) };
+    const headers = { 'Content-Type': 'application/json' };
     const r = await fetch('/api/order', { method: 'POST', headers, body: JSON.stringify(payload) });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) {

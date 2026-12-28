@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
-import { getHours, getContent, clean, readBody, listOrders, checkPassword, isTestOrder } from './_store.js';
+import { getHours, getContent, clean, readBody, listOrders, isTestOrder } from './_store.js';
+import { isOwner } from './_private.js';
 import * as square from './_square.js';
 import { HOLD_MINUTES, countsTowardLimits, sweep } from './_payments.js';
 import { getMenu, createOrder } from './_data.js';
@@ -84,7 +85,7 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'We could not take the order right now. Please call 240-994-6434.' });
   }
   // While ordering says "coming soon", only someone signed in to the dashboard can place a test order.
-  const tester = content.ordering !== 'on' && Boolean(await checkPassword(req.headers['x-owner-password']));
+  const tester = content.ordering !== 'on' && Boolean(await isOwner(req));
   if (content.ordering !== 'on' && !tester) return res.status(403).json({ error: 'Online ordering is coming soon. For now, please call 240-994-6434.' });
 
   // How the customer pays: online through Square, at pickup, or their choice (content.payment).

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Approve this device, Grandma Vera's Bakery</title>
+<link rel="icon" href="/logo.png">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#f3eadb;color:#2f4b3c;font:17px/1.5 'Alegreya Sans','Gill Sans','Segoe UI',sans-serif}main{width:min(420px,100%);padding:36px 32px 30px;border-radius:26px;background:#fff;text-align:center}img{display:block;margin:0 auto 14px}h1{font:900 34px/1.1 'Alegreya','Iowan Old Style',Georgia,serif;margin:0 0 14px}p{margin:0 0 20px;color:#5c5557}.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:54px;padding:10px 20px;border:0;border-radius:999px;background:#2f4b3c;color:#fff;font:600 17px 'Alegreya Sans','Gill Sans','Segoe UI',sans-serif;text-decoration:none;cursor:pointer}.btn:disabled{opacity:.75;cursor:default}:focus-visible{outline:3px solid #8e2f29;outline-offset:3px}[hidden]{display:none!important}
+label{display:block;text-align:left;font-weight:600;margin-bottom:8px}input{width:100%;height:54px;margin-bottom:16px;padding:0 16px;border:1px solid #7d7578;border-radius:14px;font:inherit}.err{min-height:1.5em;margin:0 0 12px;text-align:left;color:#8e2f29;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <img src="/logo.png" alt="Grandma Vera's Bakery" width="150">
+  <h1>Approve this device</h1>
+  <p id="say">You’ll be able to open the dashboard in this browser, on this device. You still sign in after.</p>
+  <form id="f" novalidate>
+    <div id="type" hidden><label for="code">Invite code</label><input id="code" type="password" autocomplete="off" aria-describedby="err"></div>
+    <p class="err" id="err" role="alert"></p>
+    <button class="btn" id="go">Approve this device</button>
+  </form>
+  <noscript><p>Turn on JavaScript to approve this device.</p></noscript>
+</main>
+<script>
+/* An invite link is /join#CODE. What comes after # stays in the browser: it is never sent as part of an address, so it doesn't end up in logs,
+   and a message app that peeks at the link can't use it up. Nothing happens until the button is pressed. */
+(()=>{
+const $=id=>document.getElementById(id),code=decodeURIComponent(location.hash.slice(1)),B='Approve this device';
+if(!code){$('type').hidden=false;$('say').textContent='Type the code from Studio 1801. If you got a link, open that link instead.'}
+$('f').onsubmit=async e=>{e.preventDefault();const v=code||$('code').value.trim(),b=$('go'),bad=t=>{$('err').textContent=t;b.disabled=false;b.textContent=B;(code?b:$('code')).focus()};
+  $('err').textContent='';if(!v)return bad('Type your invite code.');b.disabled=true;b.textContent='One moment…';
+  try{const r=await fetch('/api/device',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({invite:v})}),x=await r.json().catch(()=>({}));if(!r.ok)return bad(x.error||'That didn’t work. Try again in a minute.');location.replace('/owner')}
+  catch(x){bad('You’re not online. Try again.')}};
+})();
+</script>
+</body>
+</html>

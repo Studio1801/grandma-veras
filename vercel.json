@@ -33,8 +33,12 @@
       ]
     },
     {
-      "source": "/api/(.*)",
+      "source": "/join",
       "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        },
         {
           "key": "Cache-Control",
           "value": "no-store"
@@ -42,12 +46,8 @@
       ]
     },
     {
-      "source": "/owner",
+      "source": "/api/(.*)",
       "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex"
-        },
         {
           "key": "Cache-Control",
           "value": "no-store"
@@ -99,10 +99,34 @@
           "key": "preview"
         }
       ],
-      "destination": "/owner"
+      "destination": "/api/dash?part=owner"
+    },
+    {
+      "source": "/connect-square",
+      "destination": "/api/square-connect"
+    },
+    {
+      "source": "/owner",
+      "destination": "/api/dash?part=owner"
+    },
+    {
+      "source": "/api/me",
+      "destination": "/api/dash?part=me"
+    },
+    {
+      "source": "/api/login",
+      "destination": "/api/dash?part=login"
+    },
+    {
+      "source": "/api/device",
+      "destination": "/api/dash?part=device"
     }
   ],
   "functions": {
+    "api/dash.js": {
+      "maxDuration": 30,
+      "includeFiles": "{404.html,api/_owner.html,api/_dash/package.json}"
+    },
     "api/*.js": {
       "maxDuration": 30
     }

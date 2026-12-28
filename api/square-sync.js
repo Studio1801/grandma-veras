@@ -1,4 +1,5 @@
-import { requireOwner, readBody, getContent } from './_store.js';
+import { readBody, getContent } from './_store.js';
+import { requireOwner } from './_private.js';
 import * as square from './_square.js';
 import { pushMenu, squareChanges, pullFromSquare } from './_catalog.js';
 

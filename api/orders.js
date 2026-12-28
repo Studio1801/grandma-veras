@@ -1,4 +1,5 @@
-import { ORDER_STATUSES, requireOwner, readBody, ordersVersion, getRefunds } from './_store.js';
+import { ORDER_STATUSES, readBody, ordersVersion, getRefunds } from './_store.js';
+import { requireOwner } from './_private.js';
 import { getOrders, updateOrderStatus, removeOrder } from './_data.js';
 import { todayYMD, addDays } from '../public/assets/core.js';
 import * as square from './_square.js';

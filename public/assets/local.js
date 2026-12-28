@@ -8,9 +8,6 @@ import {
 
 // Demo mode is off: the site and dashboard save to the Google Sheet through the server.
 export const DEMO = false;
-// The sign in page shows this password and fills it in (it is also set on the server as OWNER_PASSWORD_2).
-export const DEMO_PASSWORD = 'Admin';
-export const SHOW_PASSWORD = false;
 
 const K = { content: 'gvd-content', draftContent: 'gvd-draft-content', hours: 'gvd-hours', draftHours: 'gvd-draft-hours', orders: 'gvd-orders' };
 const read = k => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
@@ -56,7 +53,6 @@ export async function localApi(url, body) {
   const p = u.pathname;
   const draft = u.searchParams.has('draft');
 
-  if (p === '/api/owner-login') { if ((body && body.password) !== DEMO_PASSWORD) fail('That password did not work.'); return { ok: true }; }
 
   if (p === '/api/content') {
     if (body === undefined) return draft ? { content: getDraftContent() || getContent(), status: status() } : getContent();
