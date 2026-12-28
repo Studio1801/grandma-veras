@@ -20,7 +20,20 @@ Goal: WCAG 2.1, Level AA. This is a record of what we tested, not a promise that
 ## Result
 axe: 0 problems. No sideways scrolling. No text under the contrast limit (pale "empty" stars are decoration, the rating is read out as words).
 
+## WAVE on the live site, December 28, 2026
+| Page | Errors | Contrast errors | Alerts |
+|---|---|---|---|
+| Home | 0 | 0 | 8 |
+| Hours | 0 | 0 | 1 |
+| Privacy | 0 | 0 | 1 |
+| Terms | 0 | 0 | 3 |
+| Accessibility | 0 | 0 | 1 |
+| Review | 0 | 0 | 1 |
+| Approve this device | 0 | 0 | 1 |
+
+Alerts are things to look at, not failures: long photo descriptions, short lines that could be headings, a phone or map link that appears twice, and the note for browsers without JavaScript.
+WAVE can't open the dashboard, because it needs an approved device. The dashboard was checked with axe.
+
 ## Still to do
-- WAVE on every live page.
 - VoiceOver by a person, on an iPhone and a Mac.
 - Check again after changes to the menu, photos or checkout.
