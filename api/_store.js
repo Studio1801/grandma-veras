@@ -1,15 +1,22 @@
 import { createHash, timingSafeEqual, scryptSync, randomBytes } from 'node:crypto';
+import { hasDb, run as database, copyIn } from './_db.js';
 import { DEFAULT_HOURS, DEFAULT_CONTENT, upgradeContent, cleanContent } from '../public/assets/core.js';
 
-// The site's data lives in a Google Sheet ("Grandma Vera's Bakery - Website Data"), reached through its Apps Script web app.
-// Orders and ratings are rows the owner can read in the sheet; the menu, words, photos and hours are saved in its Store tab.
+// The site's data lives in a Neon database when one is connected (DATABASE_URL, see _db.js). Without one it uses the
+// Google Sheet ("Grandma Vera's Bakery - Website Data") through its Apps Script web app, as before.
+// Uploaded photos are always kept in the Drive folder by that script; only their address is saved with the menu.
 // Owner edits go to draft_content and draft_hours first, and only become live when he presses Publish.
-// Without SHEETS_URL (local testing) everything is kept in memory.
+// Without either (local testing) everything is kept in memory.
 
 const SHEETS_URL = process.env.SHEETS_URL || '';
 const SHEETS_SECRET = process.env.SHEETS_SECRET || '';
 
 async function sheets(action, payload = {}) {
+  if (hasDb() && action !== 'photo.save') return database(action, payload);
+  return sheetCall(action, payload);
+}
+
+async function sheetCall(action, payload = {}) {
   if (!SHEETS_URL) return mem(action, payload);
   const r = await fetch(SHEETS_URL, {
     method: 'POST',
@@ -144,9 +151,6 @@ export async function listOrders(fromDate) {
 export async function setOrderStatus(id, status) { return sheets('orders.status', { id, status }); }
 export async function deleteOrder(id) { return sheets('orders.delete', { id }); }
 
-// Photos uploaded before the move to the sheet were in Vercel's file storage, which is no longer used.
-export async function readPhoto() { return null; }
-
 /* Ratings from the review page */
 export async function addRating(id, rating) { return sheets('ratings.add', { id, rating }); }
 export async function listRatings() { return (await sheets('ratings.list')) || []; }
@@ -205,4 +209,43 @@ export async function requireOwner(req, res) {
   await sleep(600);
   res.status(401).json({ error: 'That password did not work.' });
   return false;
+}
+
+// Moves the live site's data from the Google Sheet into the database, then reads both and compares. The sheet is only read.
+const MOVES = ['content', 'hours', 'draft_content', 'draft_hours', 'reviews', 'owner_auth', 'square_auth', 'square_map', 'square_refunds'];
+async function sheetData() {
+  const got = await sheetCall('get', { keys: MOVES });
+  // The whole menu, words and hours go in, even if he never changed the ones the site started with.
+  if (!got.content) got.content = JSON.stringify(DEFAULT_CONTENT);
+  if (!got.hours) got.hours = JSON.stringify(DEFAULT_HOURS);
+  return {
+    values: Object.fromEntries(MOVES.map(k => [k, got[k] || null])),
+    orders: ((await sheetCall('orders.list', { from: '' })) || []).filter(Boolean),
+    ratings: (await sheetCall('ratings.list')) || []
+  };
+}
+const isTest = o => o.test === true || isTestOrder(o);
+
+export async function copyFromSheet() {
+  const { values, orders, ratings } = await sheetData();
+  await database('set', { values });
+  await copyIn({ orders, ratings }, o => (isTest(o) ? 'test' : 'live'));
+  return compareWithSheet();
+}
+
+export async function compareWithSheet() {
+  const { values, orders, ratings } = await sheetData();
+  const back = await database('get', { keys: MOVES });
+  const byId = Object.fromEntries((await database('orders.list', {}, 'live')).map(o => [o.id, o]));
+  const rated = new Set((await database('ratings.list', {}, 'live')).map(r => r.id));
+  const real = orders.filter(o => !isTest(o));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  return {
+    parts: MOVES.filter(k => values[k]),
+    partsDifferent: MOVES.filter(k => (back[k] || null) !== values[k]),
+    orders: real.length,
+    ordersMatch: real.every(o => byId[o.id] && same({ ...o, status: o.status || 'new' }, { ...byId[o.id] })),
+    ratings: ratings.length,
+    ratingsMatch: ratings.every(r => rated.has(r.id))
+  };
 }
