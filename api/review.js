@@ -1,18 +1,21 @@
-import { addRating, listRatings, getReviewSettings, saveReviewSettings, requireOwner, checkPassword, readBody, clean } from './_store.js';
+import { addRating, listRatings, getReviewSettings, saveReviewSettings, getReplies, saveReply, readBody, clean } from './_store.js';
+import { requireOwner } from './_private.js';
 
 const PLACE_ID = 'ChIJ6VCkPXbNt4kRowiu03PpEuM'; // Google listing "Vera's Bakery GVB", 416 N Stonestreet Ave, Rockville
 
 // GET ?o=GV-XXXXX           the rating page: the Google link, and whether this order was already rated
 // GET ?all=1 (owner)        every rating, for the dashboard's Reviews tab
 // POST { o, stars, note }   a customer's rating
+// POST { op: 'reply', id, text } (owner)  saves his reply to a rating, or removes it when text is empty
 // POST { op: 'settings', link } (owner)  the Google link shown after rating
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   try {
     if (req.method === 'GET') {
       if (req.query && req.query.all) {
-        if (!(await checkPassword(req.headers['x-owner-password']))) return res.status(401).json({ error: 'That password did not work.' });
-        return res.status(200).json({ ratings: await listRatings() });
+        if (!(await requireOwner(req, res))) return;
+        const [ratings, replies] = await Promise.all([listRatings(), getReplies()]);
+        return res.status(200).json({ ratings, replies });
       }
       const id = clean(req.query && req.query.o, 20);
       const [settings, all] = await Promise.all([getReviewSettings(), /^GV-[A-Z0-9]{5}$/.test(id) ? listRatings() : []]);
@@ -26,6 +29,13 @@ export default async function handler(req, res) {
         const link = clean(body.link, 300);
         await saveReviewSettings({ link });
         return res.status(200).json({ ok: true });
+      }
+      if (body.op === 'reply') {
+        if (!(await requireOwner(req, res))) return;
+        const to = clean(body.id, 20);
+        if (!/^GV-[A-Z0-9]{5}$/.test(to)) return res.status(400).json({ error: 'Unknown rating.' });
+        const text = typeof body.text === 'string' ? body.text.trim().slice(0, 2000) : '';
+        return res.status(200).json({ replies: await saveReply(to, text ? { text, at: new Date().toISOString() } : null) });
       }
       const id = clean(body.o, 20);
       const stars = Number.parseInt(body.stars, 10);

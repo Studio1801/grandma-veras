@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { savePhoto, requireOwner, readBody } from './_store.js';
+import { savePhoto, readBody } from './_store.js';
+import { requireOwner } from './_private.js';
 
 const TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 

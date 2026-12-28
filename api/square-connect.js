@@ -1,11 +1,12 @@
 import { createHmac, createHash, createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'node:crypto';
-import { checkPassword, getSquareAuth, saveSquareAuth } from './_store.js';
+import { requireStudio } from './_private.js';
+import { getSquareAuth, saveSquareAuth } from './_store.js';
 
 // The link the owner taps to connect his own Square account (Square's OAuth "code flow").
 //   /connect-square?k=...      a page that says what we ask for, with a button to Square
 //   ...&go=1                   sends him to Square's sign-in and Allow page
 //   ?code=...&state=...        Square sends him back here; we trade the code for access and store it encrypted
-// Studio only (x-owner-password): ?op=link makes the link, ?op=status, ?op=setup reads his setup. Nothing here writes to Square.
+// Studio 1801 only (signed in to the dashboard as admin): ?op=link makes the link, ?op=status, ?op=setup reads his setup. Nothing here writes to Square.
 //
 // Settings: SQUARE_APP_ID, SQUARE_APP_SECRET (secret), SQUARE_APP_ENV (production unless set to sandbox).
 // Redirect URL to register in Square Developer > OAuth: https://<this site>/api/square-connect
@@ -77,7 +78,7 @@ export default async function handler(req, res) {
   const q = req.query || {};
 
   if (q.op) {
-    if ((await checkPassword(req.headers['x-owner-password'])) !== 'studio') return res.status(401).json({ error: 'Studio only.' });
+    if (!(await requireStudio(req, res))) return;
     if (!ID() || !SECRET()) return res.status(503).json({ error: 'Add SQUARE_APP_ID and SQUARE_APP_SECRET in Vercel, then deploy again.' });
     try {
       if (q.op === 'link') return res.status(200).json({ path: `/connect-square?k=${signed('invite', `${Date.now() + LINK_DAYS * 86400000}-${randomBytes(6).toString('hex')}`)}`, days: LINK_DAYS });

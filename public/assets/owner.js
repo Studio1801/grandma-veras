@@ -2,30 +2,24 @@
 // Four tabs: Orders (by pickup day), Menu, Hours, Website (edited in the order the page reads).
 // Menu, hours and website edits save on their own to a draft. Preview shows the draft; Publish puts it live.
 // Sold out switches and order changes go live right away.
-import { SHOW_PASSWORD, DEMO_PASSWORD } from './local.js';
+import './local.js';
 import { DAY_NAMES, COPY_FIELDS, PHOTO_SLOTS, TZ, MAX_GOODS, slug, money, priceText, todayYMD, addDays, prettyDate, dayKey, fmtRange, upgradeContent, SERVE, serveOptions, prepDays, maxPerDay, stockFor, itemWindow, slotSettings } from './core.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
 const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const TABS = ['orders', 'menu', 'hours', 'site', 'reviews'];
-const KEY = 'gv-owner';
 const AREA_NAMES = { menu: 'Menu', hours: 'Hours', site: 'Website' };
 const GROUPS = [['new', 'To pack'], ['ready', 'Ready for pickup'], ['picked-up', 'Picked up'], ['cancelled', 'Cancelled']];
 const STATE = { new: 'To pack', ready: 'Ready', 'picked-up': 'Picked up', cancelled: 'Cancelled' };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- Who is signed in ---------- */
-// Remembered on this device, so the owner only signs in once.
-const store = {
-  get() { try { return localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || ''; } catch { return ''; } },
-  set(v) { try { localStorage.setItem(KEY, v); sessionStorage.setItem(KEY, v); } catch {} },
-  clear() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); } catch {} }
-};
-// The private link looks like /owner#key=...; the key never reaches the server's address logs.
-const linkKey = (() => { const m = location.hash.match(/key=([^&]+)/); return m ? decodeURIComponent(m[1]) : ''; })();
-if (linkKey) { store.set(linkKey); history.replaceState(null, '', '/owner'); }
-let password = store.get();
+// Studio 1801's standard login (dash-login.js) handles devices, signing in and signing out. Private things are asked for through it.
+const Login = window.DashLogin;
+// Only a note that somebody is signed in on this browser, so the website can show its preview. It opens nothing by itself,
+// and signing out removes it.
+const HERE = `${window.DASH.id}-private-on`;
 
 const S = {
   view: 'orders',
@@ -34,7 +28,8 @@ const S = {
   orders: [], seen: new Set(),
   status: { any: false },
   day: null, query: '', checkedAt: null,
-  save: 'idle', saveMsg: ''
+  save: 'idle', saveMsg: '',
+  ratingsMap: {}, replies: {}
 };
 
 // On owner.grandmaveras.com the dashboard sits at the root, so links to the public website point at www.
@@ -45,14 +40,13 @@ const V = name => $(`[data-v="${name}"]`);
 
 /* ---------- Basics ---------- */
 async function api(url, body) {
-  const opts = body === undefined
-    ? { headers: { 'x-owner-password': password }, cache: 'no-store' }
-    : { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-owner-password': password }, body: JSON.stringify(body) };
-  const r = await fetch(url, opts);
-  const data = await r.json().catch(() => ({}));
-  if (r.status === 401) { store.clear(); location.reload(); throw new Error('signed out'); }
-  if (!r.ok) throw new Error(data.error || 'Something went wrong. Try again.');
-  return data;
+  try { return await Login.ask(url, body === undefined ? 'GET' : 'POST', body); }
+  catch (err) { if (err.out) { forget(); throw new Error('signed out'); } throw err; }
+}
+// Signed out, or this device was removed: customer details leave this page's memory too.
+function forget() {
+  clearInterval(pollTimer);
+  S.orders = []; S.ratingsMap = {}; S.replies = {}; S.seen = new Set();
 }
 
 let toastTimer = null;
@@ -145,6 +139,7 @@ function changedAreas() {
 /* ---------- Saving to the draft ---------- */
 const timers = {};
 const dirty = { content: false, hours: false };
+const sending = { content: false, hours: false };
 
 function contentProblem() {
   for (const g of S.content.menu) {
@@ -191,6 +186,7 @@ async function flush(kind) {
   const problem = kind === 'content' ? contentProblem() : hoursProblem();
   if (problem) { setSave('fix', problem); return false; }
   dirty[kind] = false;
+  sending[kind] = true;
   try {
     const res = kind === 'content'
       ? await api('/api/content', { op: 'save', content: S.content })
@@ -201,9 +197,9 @@ async function flush(kind) {
     return true;
   } catch (err) {
     dirty[kind] = true;
-    setSave('error', err.message);
+    if (err.message !== 'signed out') setSave('error', err.message);
     return false;
-  }
+  } finally { sending[kind] = false; }
 }
 
 async function flushAll() {
@@ -212,7 +208,9 @@ async function flushAll() {
   return a && b;
 }
 
-window.addEventListener('beforeunload', e => { if (dirty.content || dirty.hours) { flushAll(); e.preventDefault(); e.returnValue = ''; } });
+// Edits that have not reached the website yet. If a login runs out they wait here and are sent after signing in again.
+const EDITS = { content: () => (contentProblem() ? null : ['/api/content', 'POST', { op: 'save', content: S.content }]), hours: () => (hoursProblem() ? null : ['/api/hours', 'POST', S.hours]) };
+const unsaved = () => (S.content && S.hours ? Object.keys(EDITS).filter(k => dirty[k] || sending[k]).map(k => EDITS[k]()).filter(Boolean) : []);
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushAll(); });
 
 /* ---------- Top bar, badges and the publish bar ---------- */
@@ -313,10 +311,6 @@ function show(name, { instant = false, anchor } = {}) {
 document.addEventListener('click', async e => {
   const nav = e.target.closest('[data-view], [data-go]');
   if (nav && !nav.closest('[data-preview]')) { e.preventDefault(); show(nav.dataset.view || nav.dataset.go, { anchor: nav.dataset.anchor }); return; }
-  if (e.target.closest('[data-signout]')) {
-    if (!(await ask({ title: 'Sign out on this device?', text: 'You will need the password or your private link to get back in.', ok: 'Sign out', cancel: 'Stay signed in' }))) return;
-    await flushAll(); store.clear(); location.reload(); return;
-  }
   if (e.target.closest('[data-publish]')) return publish();
   if (e.target.closest('[data-discard]')) return discard();
   if (e.target.closest('[data-preview-open]')) return openPreview('/');
@@ -717,8 +711,8 @@ setInterval(() => {
 /* ---------- Reviews tab ---------- */
 // Ratings customers leave on the bakery's rating page, with replies he can save and text or email back.
 // Google reviews come in once his Google account is connected (needs Google's approval, not set up yet).
-const RP_KEY = 'gv-replies';
-const replies = { get() { try { return JSON.parse(localStorage.getItem(RP_KEY) || '{}'); } catch { return {}; } }, set(v) { try { localStorage.setItem(RP_KEY, JSON.stringify(v)); } catch {} } };
+// Replies are saved with the website's data, not in this browser.
+async function saveReply(id, text) { S.replies = (await api('/api/review', { op: 'reply', id, text })).replies; }
 // Real ratings come from the sheet (Ratings tab); demo samples sit in this browser until removed.
 const sampleRatings = () => { try { return JSON.parse(localStorage.getItem('gv-sample-ratings') || '{}'); } catch { return {}; } };
 const allRatings = () => ({ ...sampleRatings(), ...(S.ratingsMap || {}) });
@@ -726,6 +720,7 @@ async function loadRatings() {
   try {
     const r = await api('/api/review?all=1');
     S.ratingsMap = Object.fromEntries((r.ratings || []).map(x => [x.id, x]));
+    S.replies = r.replies || {};
   } catch { S.ratingsMap = S.ratingsMap || {}; }
 }
 const starRow = n => `<span class="tk-stars" aria-label="${n} out of 5 stars">${'\u2605'.repeat(n)}<i>${'\u2605'.repeat(5 - n)}</i></span>`;
@@ -751,11 +746,11 @@ function seedSamples() {
 }
 function clearSamples() {
   try { localStorage.removeItem('gv-sample-ratings'); localStorage.setItem('gv-samples-cleared', '1'); } catch {}
-  const rp = replies.get(); Object.keys(rp).forEach(k => { if (k.startsWith('GV-SMPL')) delete rp[k]; }); replies.set(rp);
+  Object.keys(S.replies).filter(k => k.startsWith('GV-SMPL')).forEach(k => saveReply(k, '').catch(() => {}));
 }
 
 function reviewList() {
-  const rp = replies.get();
+  const rp = S.replies;
   return Object.entries(allRatings()).map(([id, r]) => {
     const o = S.orders.find(x => x.id === id);
     return { id, ...r, order: o || null, name: o ? o.customer.name : r.name || 'A customer', reply: rp[id] || null };
@@ -806,7 +801,7 @@ function renderReviews() {
   $$('[data-grow]', V('reviews')).forEach(grow);
 }
 
-V('reviews').addEventListener('click', e => {
+V('reviews').addEventListener('click', async e => {
   if (e.target.closest('[data-rv-settings]')) return openReviewSheet();
   if (e.target.closest('[data-rvw-clear]')) { clearSamples(); transition(renderReviews, 'fade'); toast('Sample ratings removed.'); return; }
   const f = e.target.closest('[data-rvw-f]');
@@ -817,12 +812,13 @@ V('reviews').addEventListener('click', e => {
   if (e.target.closest('[data-rp-save]')) {
     const text = $('[data-rp-text]', card).value.trim();
     if (!text) { toast('Write the reply first.', true); return; }
-    const rp = replies.get(); rp[id] = { text, at: new Date().toISOString() }; replies.set(rp);
+    try { await saveReply(id, text); } catch (err) { toast(err.message, true); return; }
     transition(renderReviews, 'fade');
     toast('Reply saved. Text or email it from the card.');
   }
   if (e.target.closest('[data-rp-edit]')) {
-    const rp = replies.get(); const old = rp[id]; delete rp[id]; replies.set(rp);
+    const old = S.replies[id];
+    S.replies = { ...S.replies }; delete S.replies[id]; // the saved one stays until he saves the new words
     renderReviews();
     const t = $(`[data-rid="${id}"] [data-rp-text]`); if (t) { t.value = old ? old.text : ''; grow(t); t.focus(); }
   }
@@ -915,7 +911,7 @@ function dayTab(d) {
   const n = S.orders.filter(o => o.pickup.date === d && o.status !== 'cancelled').length;
   const todo = S.orders.filter(o => o.pickup.date === d && o.status === 'new').length;
   const rel = relDay(d);
-  return `<button type="button" role="tab" data-day="${d}" aria-selected="${S.day === d && !S.query}" aria-label="${esc(longDate(d))}, ${n ? plural(n, 'order') : 'no orders'}">
+  return `<button type="button" role="tab" data-day="${d}" aria-selected="${S.day === d && !S.query}">
     <span class="d-rel">${esc(rel === 'Today' || rel === 'Tomorrow' ? rel : prettyDate(d, { weekday: 'short' }))}${todo ? '<i class="todo"></i>' : ''}</span>
     <span class="d-num">${esc(prettyDate(d, { day: 'numeric' }))}<small>${esc(prettyDate(d, { month: 'short' }))}</small></span>
     <span class="d-n">${n ? plural(n, 'order') : 'None yet'}</span>
@@ -1876,19 +1872,6 @@ function renderSite() {
           ${b.gallery ? `<div data-gallery>${galleryHTML()}</div>` : ''}
         </div>
       </section>`).join('')}
-      <section class="set-row">
-        <div class="set-label"><h2>Your password</h2><p>The one you use to sign in to this dashboard.</p></div>
-        <form class="set-fields pw-change" data-pw-change>
-          <div class="f"><label class="lbl" for="cpw">New password</label><input class="fld" id="cpw" type="password" autocomplete="new-password" minlength="8" required></div>
-          <div class="f"><label class="lbl" for="cpw2">Type it again</label><input class="fld" id="cpw2" type="password" autocomplete="new-password" minlength="8" required></div>
-          <p class="ow-err" data-pw-err></p>
-          <div><button type="submit" class="btn soft">Change password</button></div>
-        </form>
-      </section>
-      <section class="set-row quiet">
-        <div class="set-label"><h2>This device</h2><p>You stay signed in here until you sign out.</p></div>
-        <div><button type="button" class="btn soft" data-signout>Sign out</button></div>
-      </section>
     </div>
   </div>`;
   $$('[data-grow]', V('site')).forEach(grow);
@@ -2179,8 +2162,9 @@ V('site').addEventListener('click', e => { const a = e.target.closest('.pg-index
 
 let pollTimer = null;
 async function openDashboard() {
+  try { localStorage.setItem(HERE, '1'); } catch {}
   await loadAll();
-  const wrap = $('[data-login-wrap]');
+  const wrap = $('[data-wait]');
   const app = $('[data-dash]');
   wrap.classList.add('leaving');
   let start = 'orders';
@@ -2218,7 +2202,7 @@ async function openDashboard() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 }
 
-// Signed in, but the data would not load: say so instead of showing the password box.
+// Signed in, but the data would not load: say so instead of a blank page.
 function showDown() {
   const wait = $('.ow-login-wait');
   if (!wait) return;
@@ -2226,112 +2210,9 @@ function showDown() {
   wait.querySelector('[data-retry]').addEventListener('click', () => location.reload());
 }
 
-// Saves a new owner password. Signed in with the current one (or the starter one the first time).
-async function saveNewPassword(pw, pw2) {
-  if (pw.length < 8) throw new Error('Use at least 8 characters.');
-  if (pw !== pw2) throw new Error('The two passwords are not the same.');
-  let r;
-  try { r = await fetch('/api/owner-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password, newPassword: pw }) }); }
-  catch { throw new Error('Could not reach the website. Try again.'); }
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || 'Could not save it just now. Try again.');
-  password = pw;
-  store.set(pw);
-}
+if (SITE_ORIGIN !== location.origin) $$('a.ow-brand, a.ow-live').forEach(a => { a.href = SITE_ORIGIN + '/'; });
 
-// First sign in with the starter password: he picks his own before the dashboard opens.
-function askNewPassword() {
-  const wrap = $('[data-login-wrap]');
-  wrap.classList.remove('is-auto');
-  $('[data-login]').hidden = true;
-  const form = $('[data-setpw]');
-  form.hidden = false;
-  setTimeout(() => $('#npw').focus(), 50);
-}
-$('[data-setpw]').addEventListener('submit', async e => {
-  e.preventDefault();
-  const form = e.currentTarget;
-  const err = $('[data-setpw-err]');
-  const btn = $('button', form);
-  err.textContent = '';
-  btn.disabled = true;
-  btn.textContent = 'Saving\u2026';
-  try {
-    await saveNewPassword($('#npw').value, $('#npw2').value);
-    btn.textContent = 'Opening\u2026';
-    await openDashboard();
-  } catch (x) {
-    err.textContent = x.message;
-    btn.disabled = false;
-    btn.textContent = 'Save and open the dashboard';
-  }
-});
+// The password older versions kept in this browser
+try { localStorage.removeItem('gv-owner'); sessionStorage.removeItem('gv-owner'); } catch {}
 
-document.addEventListener('submit', async e => {
-  const form = e.target.closest('[data-pw-change]');
-  if (!form) return;
-  e.preventDefault();
-  const err = $('[data-pw-err]', form);
-  const btn = $('button', form);
-  err.textContent = '';
-  btn.disabled = true;
-  btn.textContent = 'Saving\u2026';
-  try {
-    await saveNewPassword($('#cpw', form).value, $('#cpw2', form).value);
-    form.reset();
-    toast('Password changed. Use the new one next time you sign in.');
-  } catch (x) { err.textContent = x.message; }
-  finally { btn.disabled = false; btn.textContent = 'Change password'; }
-});
-
-if (SITE_ORIGIN !== location.origin) $$('a.ow-brand, a.ow-live, a.ow-login-back').forEach(a => { a.href = SITE_ORIGIN + '/'; });
-
-const loginForm = $('[data-login]');
-loginForm.addEventListener('submit', async e => {
-  e.preventDefault();
-  const err = $('[data-login-err]');
-  const btn = $('button', loginForm);
-  err.textContent = '';
-  btn.disabled = true;
-  btn.textContent = 'Signing in\u2026';
-  try {
-    const pw = $('#pw').value;
-    const r = await fetch('/api/owner-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
-    if (!r.ok) {
-      if (r.status === 401) { err.textContent = 'That password did not work.'; loginForm.classList.remove('shake'); void loginForm.offsetWidth; loginForm.classList.add('shake'); }
-      else err.textContent = 'Could not reach the website. Try again.';
-      return;
-    }
-    const info = await r.json().catch(() => ({}));
-    password = pw;
-    if (info.mustChange) { askNewPassword(); return; }
-    store.set(pw);
-    await openDashboard();
-  } catch {
-    err.textContent = 'Could not reach the website. Try again.';
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Sign in';
-  }
-});
-
-// Demo: the password is shown and filled in on the sign in page.
-if (SHOW_PASSWORD) {
-  const pw = $('#pw');
-  pw.value = DEMO_PASSWORD;
-  pw.insertAdjacentHTML('afterend', `<p class="ow-demo-pw">Password: <strong>${DEMO_PASSWORD}</strong></p>`);
-}
-
-if (password) {
-  const wrap = $('[data-login-wrap]');
-  wrap.classList.add('is-auto');
-  const showForm = () => wrap.classList.remove('is-auto');
-  fetch('/api/owner-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) })
-    .then(async r => {
-      if (!r.ok) { if (r.status === 401) { store.clear(); password = ''; } return showForm(); }
-      const info = await r.json().catch(() => ({}));
-      if (info.mustChange) return askNewPassword();
-      return openDashboard().catch(showDown);
-    })
-    .catch(showForm);
-}
+Login.start({ open: () => openDashboard().catch(showDown), unsaved });

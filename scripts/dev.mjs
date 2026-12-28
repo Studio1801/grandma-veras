@@ -9,13 +9,16 @@ const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (url.pathname.startsWith('/api/')) {
-    const name = url.pathname.slice(5).replace(/[^a-z-]/g, '');
+  // the same rewrites as vercel.json
+  const part = url.pathname === '/owner' ? 'owner' : (/^\/api\/(me|login|device)$/.exec(url.pathname) || [])[1];
+  if (part || url.pathname.startsWith('/api/')) {
+    const name = part ? 'dash' : url.pathname.slice(5).replace(/[^a-z-]/g, '');
     let raw = '';
     for await (const c of req) raw += c;
     try { req.body = raw ? JSON.parse(raw) : {}; } catch { req.body = {}; }
-    req.query = Object.fromEntries(url.searchParams);
+    req.query = { ...Object.fromEntries(url.searchParams), ...(part ? { part } : {}) };
     res.status = c => { res.statusCode = c; return res; };
+    res.send = b => { res.end(b); return res; };
     res.json = o => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); return res; };
     try {
       const mod = await import(pathToFileURL(join(root, 'api', name + '.js')).href);

@@ -7,7 +7,7 @@ Website for Grandma Vera's Bakery in Rockville, MD. Pickup ordering from the men
 - `public/assets/owner.js` and `owner.css` are the owner dashboard.
 - `api/_store.js` stores hours, content, photos and orders in a private Vercel Blob store.
 - `api/_data.js` is the one door for menu and orders (`getMenu()`, `createOrder()`), so the source can switch later.
-- `scripts/dev.mjs` runs everything locally with in-memory storage: `OWNER_PASSWORD=test node scripts/dev.mjs`.
+- `scripts/dev.mjs` runs everything locally with in-memory storage: `node scripts/dev.mjs` (the dashboard needs a database and the three settings under Owner sign in).
 
 ## Draft, preview and publish
 
@@ -24,7 +24,7 @@ See `api/_square.js`. Nothing connects to Square today. If it happens:
 - Test in Square's sandbox first. Square card payments carry normal card fees.
 - Not yet confirmed: how new online orders alert him inside Square, and whether photos and sold out switches sync cleanly.
 
-Environment variables on Vercel: `OWNER_PASSWORD`, `BLOB_READ_WRITE_TOKEN`. Optional later: `MENU_SOURCE=square`.
+Environment variables on Vercel: see Owner sign in. Optional later: `MENU_SOURCE=square`.
 
 ## Ordering rules (Dec 2026)
 
@@ -48,10 +48,14 @@ Data lives in the Google Sheet "Grandma Vera's Bakery - Website Data" (tabs Orde
 
 ## Owner sign in
 
-- First sign in uses the starter password `admin123`. The dashboard then makes the owner pick his own password (at least 8 characters) before it opens. After that, `admin123` stops working.
-- His password is stored in the sheet's Store tab under `owner_auth`, as a salted scrypt hash, never as plain text. He can change it under Website, Your password.
-- If he forgets it: delete the `owner_auth` value in the Store tab, and the starter password works again so he can pick a new one.
-- `OWNER_PASSWORD` and the private link key `OWNER_LINK_KEY` still work as Studio 1801's own way in. `OWNER_PASSWORD_2` is no longer used.
+Studio 1801's standard dashboard login, unchanged, in `api/_dash/` and `public/assets/dash-login.*`. Only `_client.js` belongs to this site.
+
+- `/owner` only opens on approved devices. Everyone else gets the normal not found page. A username and password come after that.
+- Vercel settings, Production and Preview: `ADMIN_PASSWORD`, `OWNER_PASSWORD`, `DEVICE_KEY` (20 characters or more). Never in code or chat.
+- First device: type `DEVICE_KEY` at `/join`, then sign in as `admin`. Others get a link from "Approved devices" at the bottom of the dashboard.
+- Nathaniel starts with the username `grandmaveras123` and `OWNER_PASSWORD`, then chooses his own.
+- The test site has its own devices and logins (tables `gvt_*`; the live ones are `gvb_*`).
+- Private routes use `api/_private.js`.
 
 ## Online ordering switch
 

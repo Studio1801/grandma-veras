@@ -2,14 +2,20 @@ import { DEFAULT_HOURS, DAYS, DAY_NAMES, TZ, fmtTime, fmtRange, todayYMD, addDay
 import { sheetsHTML, goodsHTML } from './render.js';
 import './local.js';
 
+// The dashboard leaves a note when somebody is signed in on this browser. It opens nothing: the server checks the device and login.
+const SIGNED_IN = (() => {
+  try {
+    localStorage.removeItem('gv-owner'); sessionStorage.removeItem('gv-owner'); // the password older versions kept here
+    return Object.keys(localStorage).some(k => /^[a-z]+-private-on$/.test(k));
+  } catch { return false; }
+})();
 // Preview mode: the owner dashboard shows the site with ?preview=1, reading the draft instead of the live data.
-export const PREVIEW = new URLSearchParams(location.search).has('preview') && (() => { try { return Boolean(localStorage.getItem('gv-owner') || sessionStorage.getItem('gv-owner')); } catch { return false; } })();
-const ownerHeaders = () => { try { return { 'x-owner-password': localStorage.getItem('gv-owner') || sessionStorage.getItem('gv-owner') || '' }; } catch { return {}; } };
+export const PREVIEW = new URLSearchParams(location.search).has('preview') && SIGNED_IN;
 
 export async function loadHours() {
   try {
     if (PREVIEW) {
-      const r = await fetch('/api/hours?draft=1', { cache: 'no-store', headers: ownerHeaders() });
+      const r = await fetch('/api/hours?draft=1', { cache: 'no-store' });
       if (r.ok) return (await r.json()).hours;
     }
     const r = await fetch('/api/hours', { cache: 'no-store' });
@@ -155,7 +161,7 @@ let contentPromise = null;
 export function loadContent() {
   if (!contentPromise) {
     contentPromise = (PREVIEW
-      ? fetch('/api/content?draft=1', { cache: 'no-store', headers: ownerHeaders() }).then(r => (r.ok ? r.json().then(d => d.content) : fetch('/api/content').then(x => x.json())))
+      ? fetch('/api/content?draft=1', { cache: 'no-store' }).then(r => (r.ok ? r.json().then(d => d.content) : fetch('/api/content').then(x => x.json())))
       : fetch('/api/content', { cache: 'no-store' }).then(r => (r.ok ? r.json() : DEFAULT_CONTENT)))
       .catch(() => DEFAULT_CONTENT);
   }
