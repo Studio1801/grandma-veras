@@ -197,9 +197,6 @@ export async function saveRefunds(all) {
 }
 export async function deleteOrder(id) { return sheets('orders.delete', { id }); }
 
-// Photos uploaded before the move to the sheet were in Vercel's file storage, which is no longer used.
-export async function readPhoto() { return null; }
-
 /* Ratings from the review page */
 export async function addRating(id, rating) { return sheets('ratings.add', { id, rating }); }
 export async function listRatings() { return (await sheets('ratings.list')) || []; }
