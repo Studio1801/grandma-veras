@@ -897,9 +897,10 @@ function ticket(o, { state = false } = {}) {
     <span class="tk-tear" aria-hidden="true"></span>
     <ul class="tk-items">${(o.items || []).map(i => `<li><b>${i.qty}</b><span class="n">${esc(i.name)}${i.size ? ` <em>${esc(i.size.toLowerCase())}</em>` : ''}${i.serve ? ` <em class="sv sv-${esc(i.serve)}">${esc(SERVE[i.serve] || i.serve)}</em>` : ''}</span><span class="l" aria-hidden="true"></span><span class="p">${money(i.total)}</span></li>`).join('')}</ul>
     ${o.notes ? `<p class="tk-note">${esc(o.notes)}</p>` : ''}
+    ${o.refund && !o.refund.full ? `<p class="tk-note">${money(o.refund.amount)} was refunded in Square. The order is still on.</p>` : ''}
     ${rvLine(o)}
     <footer class="tk-foot">
-      <p class="tk-total${o.payment === 'Paid online' ? ' paid' : ''}"><small>${o.payment === 'Paid online' ? 'Paid online' : 'Pay at pickup'}</small><strong>${money(orderTotal(o))}</strong></p>
+      <p class="tk-total${o.payment === 'Paid online' ? ' paid' : ''}"><small>${o.refund ? (o.refund.full ? 'Refunded' : 'Partly refunded') : o.payment === 'Paid online' ? 'Paid online' : 'Pay at pickup'}</small><strong>${money(orderTotal(o))}</strong></p>
       <div class="tk-acts">${actionsFor(o)}</div>
     </footer>
   </article>`;

@@ -182,6 +182,12 @@ export async function listOrders(fromDate) {
   return (list || []).filter(Boolean).map(o => ({ ...o, status: o.status || 'new' }));
 }
 export async function setOrderStatus(id, status) { return sheets('orders.status', { id, status }); }
+// Refunds made in Square, by our order id: { amount, full, seenIn, at }. Old ones are dropped.
+export async function getRefunds() { return (await readKeys('square_refunds'))[0] || {}; }
+export async function saveRefunds(all) {
+  const old = Date.now() - 60 * 86400000;
+  await writeKeys({ square_refunds: Object.fromEntries(Object.entries(all).filter(([, r]) => Date.parse(r.at) > old)) });
+}
 export async function deleteOrder(id) { return sheets('orders.delete', { id }); }
 
 // Photos uploaded before the move to the sheet were in Vercel's file storage, which is no longer used.

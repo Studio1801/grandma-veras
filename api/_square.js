@@ -131,12 +131,47 @@ export async function getOrder(squareOrderId) {
   return summarize(order);
 }
 
+// Several orders at once, with any refund on them. Returns { squareOrderId: summary }.
+// A refund made in Square is its own order there, and the first order does not always mention it. So we look in
+// both places: the order's own refund list (needs ORDERS_READ), and the location's refunds matched by payment
+// (needs PAYMENTS_READ; skipped quietly if the owner's permission does not include it).
+export async function getOrdersWithRefunds(ids, since) {
+  const out = {};
+  if (MOCK() || !ids.length) return out;
+  const byPayment = await refundsByPayment(since);
+  for (let i = 0; i < ids.length; i += 100) {
+    const { orders = [] } = await call('POST', '/v2/orders/batch-retrieve', { location_id: process.env.SQUARE_LOCATION_ID, order_ids: ids.slice(i, i + 100) });
+    for (const o of orders) out[o.id] = summarize(o, byPayment || {});
+  }
+  return out;
+}
+
+async function refundsByPayment(since) {
+  const sums = {};
+  let cursor = '';
+  try {
+    do {
+      const q = new URLSearchParams({ location_id: process.env.SQUARE_LOCATION_ID, begin_time: since, limit: '100', ...(cursor ? { cursor } : {}) });
+      const r = await call('GET', `/v2/refunds?${q}`);
+      for (const x of r.refunds || []) if (counts(x)) sums[x.payment_id] = (sums[x.payment_id] || 0) + x.amount_money.amount;
+      cursor = r.cursor || '';
+    } while (cursor);
+    return sums;
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) return null;
+    throw err;
+  }
+}
+const counts = r => r.status !== 'FAILED' && r.status !== 'REJECTED' && r.amount_money;
+
 // The few facts we need from a Square order.
-function summarize(o) {
+function summarize(o, byPayment = {}) {
   const due = o.net_amount_due_money ? o.net_amount_due_money.amount : null;
   const total = o.total_money ? o.total_money.amount : 0;
   const tendered = (o.tenders || []).reduce((n, t) => n + (t.amount_money ? t.amount_money.amount : 0), 0);
-  const refunded = (o.refunds || []).filter(r => r.status !== 'FAILED' && r.status !== 'REJECTED').reduce((n, r) => n + (r.amount_money ? r.amount_money.amount : 0), 0);
+  const onOrder = (o.refunds || []).filter(counts).reduce((n, r) => n + r.amount_money.amount, 0);
+  const onPayment = (o.tenders || []).reduce((n, t) => n + (byPayment[t.payment_id || t.id] || 0), 0);
+  const refunded = Math.max(onOrder, onPayment);
   const f = (o.fulfillments || [])[0] || {};
   return {
     id: o.id,
@@ -144,6 +179,7 @@ function summarize(o) {
     state: o.state,
     paid: total > 0 && (due === 0 || tendered >= total),
     refunded: refunded / 100,
+    refundSeenIn: [onOrder && 'order', onPayment && 'payment'].filter(Boolean).join('+'),
     fully_refunded: total > 0 && refunded >= total,
     fulfillmentUid: f.uid,
     fulfillmentState: f.state || null

@@ -1,4 +1,4 @@
-import { ORDER_STATUSES, requireOwner, readBody, ordersVersion } from './_store.js';
+import { ORDER_STATUSES, requireOwner, readBody, ordersVersion, getRefunds } from './_store.js';
 import { getOrders, updateOrderStatus, removeOrder } from './_data.js';
 import { todayYMD, addDays } from '../public/assets/core.js';
 import * as square from './_square.js';
@@ -19,6 +19,10 @@ export default async function handler(req, res) {
       if (req.query && req.query.v && Number(req.query.v) === v) return res.status(200).json({ same: true, v });
       const orders = (await getOrders(addDays(todayYMD(), -30))).filter(isVisible);
       orders.sort((a, b) => (a.pickup.date + a.createdAt).localeCompare(b.pickup.date + b.createdAt));
+      if (square.isConnected() && orders.some(o => o.square)) {
+        const refunds = await getRefunds();
+        for (const o of orders) if (refunds[o.id]) o.refund = { amount: refunds[o.id].amount, full: refunds[o.id].full };
+      }
       return res.status(200).json({ orders, v });
     } catch (err) {
       console.error('orders read failed', err);

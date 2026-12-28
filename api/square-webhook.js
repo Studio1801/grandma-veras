@@ -1,5 +1,5 @@
 import * as square from './_square.js';
-import { findBySquareId, applySquareState } from './_payments.js';
+import { findBySquareId, applySquareState, sweep } from './_payments.js';
 import { pullFromSquare } from './_catalog.js';
 
 // Square calls this when a payment, order, pickup state or refund changes.
@@ -15,7 +15,6 @@ async function rawBody(req) {
 function squareOrderIdOf(event) {
   const obj = (event && event.data && event.data.object) || {};
   return (obj.payment && obj.payment.order_id)
-    || (obj.refund && obj.refund.order_id)
     || (obj.order_updated && obj.order_updated.order_id)
     || (obj.order_fulfillment_updated && obj.order_fulfillment_updated.order_id)
     || (obj.order_created && obj.order_created.order_id)
@@ -37,12 +36,17 @@ export default async function handler(req, res) {
     try { return res.status(200).json({ ok: true, menu: await pullFromSquare() }); }
     catch (err) { console.error('menu pull failed', err); return res.status(500).json({ error: 'Try again' }); }
   }
+  // A refund carries the id of its own refund order, not the order it belongs to, so look over the recent orders instead.
+  if (event && /^refund\./.test(event.type || '')) {
+    try { return res.status(200).json({ ok: true, changed: await sweep(true) }); }
+    catch (err) { console.error('refund check failed', err); return res.status(500).json({ error: 'Try again' }); }
+  }
   const id = squareOrderIdOf(event);
   if (!id) return res.status(200).json({ ok: true, ignored: true });
   try {
     const o = await findBySquareId(id);
     if (!o) return res.status(200).json({ ok: true, unknown: true }); // a sale made in his shop, not on the website
-    const status = await applySquareState(o);
+    const status = await applySquareState(o, { pickup: event.type === 'order.fulfillment.updated' });
     return res.status(200).json({ ok: true, id: o.id, status });
   } catch (err) {
     console.error('webhook failed', err);

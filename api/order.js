@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { getHours, getContent, clean, readBody, listOrders, checkPassword } from './_store.js';
+import { getHours, getContent, clean, readBody, listOrders, checkPassword, isTestOrder } from './_store.js';
 import * as square from './_square.js';
 import { HOLD_MINUTES, countsTowardLimits, sweep } from './_payments.js';
 import { getMenu, createOrder } from './_data.js';
@@ -196,7 +196,11 @@ export default async function handler(req, res) {
     notes
   };
 
-  if (tester) order.test = true;
+  if (tester) {
+    order.test = true;
+    // The test link shares the order sheet with the live site, which hides orders by this name.
+    if (process.env.VERCEL_ENV !== 'production' && !isTestOrder(order)) order.customer.name = `Test order ${name}`;
+  }
   // Same-day orders take from the stock on hand (given back if unpaid or cancelled).
   if (sameDay && items.some(i => { const z = byId.get(i.itemId) && byId.get(i.itemId).sizes.find(x => x.id === i.sizeId); return z && z.onHand !== undefined; })) order.stockTaken = true;
 
