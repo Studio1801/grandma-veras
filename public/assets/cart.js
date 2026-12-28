@@ -28,6 +28,9 @@ function addToCart(key, size, qty = 1, serve = '') {
   else cart.push(serve ? { key, size, qty, serve } : { key, size, qty });
   save();
   refresh();
+  const added = lineOf(cart.find(l => l.key === key && l.size === size && (l.serve || '') === serve));
+  const n = priced().reduce((a, l) => a + l.qty, 0);
+  say(`${added ? added.name : 'Item'} added. ${n} ${n === 1 ? 'item' : 'items'} in your order.`);
 }
 
 function setQty(index, qty) {
@@ -45,7 +48,8 @@ document.body.insertAdjacentHTML('beforeend', `
   <span class="order-bar-go">Review <span aria-hidden="true">\u2192</span></span>
 </button>
 <div class="drawer-shade" data-close-cart hidden></div>
-<aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
+<p class="sr" data-cart-say role="status"></p>
+<div class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
   <div class="drawer-inner" data-drawer-body>
     <header class="drawer-head">
       <h2 id="drawer-title" tabindex="-1">Your order</h2>
@@ -56,43 +60,57 @@ document.body.insertAdjacentHTML('beforeend', `
       <p class="cart-total" data-cart-total></p>
       <p class="cart-pay">Prices from the current menu. You pay when you pick up.</p>
 
-      <fieldset>
+      <fieldset aria-describedby="err-spot">
         <legend>Where will you pick up?</legend>
         <div class="choices" data-spots><p class="hint">Loading pickup spots\u2026</p></div>
-        <p class="err" data-err="spot"></p>
+        <p class="err" id="err-spot" data-err="spot"></p>
       </fieldset>
-      <fieldset>
+      <fieldset aria-describedby="err-date">
         <legend>Which day?</legend>
         <p class="hint" data-dates-hint>Pick a spot and we'll show the days it's open.</p>
         <div class="dates" data-dates></div>
-        <p class="err" data-err="date"></p>
+        <p class="err" id="err-date" data-err="date"></p>
       </fieldset>
-      <fieldset data-time-set hidden>
+      <fieldset data-time-set aria-describedby="err-time" hidden>
         <legend>What time?</legend>
         <p class="hint">Pick when you'll come by. We'll have it ready.</p>
         <div class="times" data-times></div>
-        <p class="err" data-err="time"></p>
+        <p class="err" id="err-time" data-err="time"></p>
       </fieldset>
       <fieldset>
         <legend>Your details</legend>
-        <div class="field"><label for="c-name">Name for the order</label><input id="c-name" name="name" autocomplete="name" required><p class="err" data-err="name"></p></div>
-        <div class="field"><label for="c-phone">Phone</label><input id="c-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" required><p class="err" data-err="phone"></p></div>
-        <div class="field"><label for="c-email">Email <span class="opt">(optional)</span></label><input id="c-email" name="email" type="email" autocomplete="email" inputmode="email"><p class="err" data-err="email"></p></div>
+        <div class="field"><label for="c-name">Name for the order</label><input id="c-name" name="name" aria-describedby="err-name" autocomplete="name" required><p class="err" id="err-name" data-err="name"></p></div>
+        <div class="field"><label for="c-phone">Phone</label><input id="c-phone" name="phone" aria-describedby="err-phone" type="tel" autocomplete="tel" inputmode="tel" required><p class="err" id="err-phone" data-err="phone"></p></div>
+        <div class="field"><label for="c-email">Email <span class="opt">(optional)</span></label><input id="c-email" name="email" aria-describedby="err-email" type="email" autocomplete="email" inputmode="email"><p class="err" id="err-email" data-err="email"></p></div>
         <div class="field"><label for="c-notes">Anything we should know? <span class="opt">(optional, like juice add-ins)</span></label><textarea id="c-notes" name="notes" maxlength="400"></textarea></div>
         <div class="hp" aria-hidden="true"><label for="c-website">Leave this empty</label><input id="c-website" name="website" tabindex="-1" autocomplete="off"></div>
       </fieldset>
       <button class="btn wide" type="submit" data-submit>Place order</button>
-      <p class="err" data-err="form"></p>
+      <p class="err" id="err-form" data-err="form" role="alert"></p>
     </form>
   </div>
-</aside>`);
+</div>`);
 
 const bar = document.querySelector('.order-bar');
 const shade = document.querySelector('.drawer-shade');
 const drawer = document.querySelector('.drawer');
 const form = drawer.querySelector('[data-cart-form]');
 const $ = s => drawer.querySelector(s);
-const setErr = (k, m) => { const el = drawer.querySelector(`[data-err="${k}"]`); if (el) el.textContent = m || ''; };
+const setErr = (k, m) => { const el = drawer.querySelector(`[data-err="${k}"]`); if (el) el.textContent = m || '';
+  const f = form.elements[k];
+  if (f && f.id) { if (m) f.setAttribute('aria-invalid', 'true'); else f.removeAttribute('aria-invalid'); }
+};
+// The first thing to fix gets the focus, so a screen reader reads it with its message.
+function focusFirstErr() {
+  const p = [...drawer.querySelectorAll('.err')].find(x => x.textContent);
+  if (!p) return;
+  const field = p.dataset.err === 'form' ? null : p.parentElement.querySelector('input:not([disabled])');
+  if (field) field.focus({ preventScroll: true });
+  p.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+const say = text => { document.querySelector('[data-cart-say]').textContent = text; };
+// While the order panel is open, the page behind it can't be reached.
+const behind = on => [...document.body.children].forEach(x => { if (x !== drawer && x !== shade && !x.matches('script, [data-cart-say]')) x.inert = on; });
 
 function refresh() {
   const lines = priced();
@@ -117,7 +135,7 @@ function refresh() {
       if (!p) return '';
       return `<li>
         <span class="cl-name">${esc(p.name)}${p.size ? ` <small>${esc(p.size)}</small>` : ''}${p.serve ? ` <small>${esc(SERVE[p.serve].toLowerCase())}</small>` : ''}</span>
-        <span class="stepper small"><button type="button" data-line="${i}" data-d="-1" aria-label="One less">\u2212</button><output>${p.qty}</output><button type="button" data-line="${i}" data-d="1" aria-label="One more">+</button></span>
+        <span class="stepper small"><button type="button" data-line="${i}" data-d="-1" aria-label="One less ${esc(p.name)}">\u2212</button><output>${p.qty}</output><button type="button" data-line="${i}" data-d="1" aria-label="One more ${esc(p.name)}">+</button></span>
         <span class="cl-total">${money(p.total)}</span>
       </li>`;
     }).join('') : '<li class="empty">Nothing yet. Tap + on the menu to add something.</li>';
@@ -211,6 +229,7 @@ function openCart(from) {
   shade.hidden = false;
   drawer.hidden = false;
   document.documentElement.classList.add('cart-open');
+  behind(true);
   requestAnimationFrame(() => { drawer.classList.add('is-open'); shade.classList.add('is-open'); });
   refresh();
   setTimeout(() => { const h = drawer.querySelector('h2'); if (h) h.focus(); }, 30);
@@ -220,6 +239,7 @@ function closeCart() {
   drawer.classList.remove('is-open');
   shade.classList.remove('is-open');
   document.documentElement.classList.remove('cart-open');
+  behind(false);
   setTimeout(() => { drawer.hidden = true; shade.hidden = true; }, 220);
   if (opener && opener.focus) opener.focus();
 }
@@ -283,7 +303,11 @@ document.addEventListener('click', e => {
   const line = e.target.closest('[data-line]');
   if (line) {
     const i = Number(line.dataset.line);
-    setQty(i, cart[i].qty + Number(line.dataset.d));
+    const d = line.dataset.d, was = lineOf(cart[i]), kept = cart[i].qty + Number(d) > 0;
+    setQty(i, cart[i].qty + Number(d));
+    const next = kept ? $(`[data-line="${i}"][data-d="${d}"]`) : $('[data-line]') || $('h2'); // the list was drawn again: keep the focus in place
+    if (next) next.focus({ preventScroll: true });
+    say(kept ? `${cart[i].qty} ${was ? was.name : ''}` : `${was ? was.name : 'Item'} removed.`);
   }
 });
 
@@ -331,8 +355,7 @@ form.addEventListener('submit', async e => {
   if (payload.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) local.email = 'Check the email address.';
   if (Object.keys(local).length) {
     Object.entries(local).forEach(([k, v]) => setErr(k, v));
-    const first = drawer.querySelector('.err:not(:empty)');
-    if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    focusFirstErr();
     return;
   }
   const btn = $('[data-submit]');
@@ -344,6 +367,7 @@ form.addEventListener('submit', async e => {
     if (!r.ok) {
       if (data.fields) Object.entries(data.fields).forEach(([k, v]) => setErr(k, v));
       setErr('form', (data.fields && data.fields.items) || data.error || 'Something went wrong. Please call 240-994-6434.');
+      if (data.fields) focusFirstErr();
       return;
     }
     showConfirmation(data);
