@@ -257,29 +257,41 @@ export async function requireOwner(req, res) {
   return false;
 }
 
-// Moves everything from the Google Sheet into the database, then reads it back and compares.
+// Moves the live site's data from the Google Sheet into the database, then reads both and compares. The sheet is only read.
 const MOVES = ['content', 'hours', 'draft_content', 'draft_hours', 'reviews', 'owner_auth', 'square_auth', 'square_map', 'square_refunds'];
-export async function copyFromSheet() {
-  const keys = [...MOVES, ...MOVES.map(k => 'test_' + k)];
-  const got = await sheetCall('get', { keys });
+async function sheetData() {
+  const got = await sheetCall('get', { keys: MOVES });
   // The whole menu, words and hours go in, even if he never changed the ones the site started with.
   if (!got.content) got.content = JSON.stringify(DEFAULT_CONTENT);
   if (!got.hours) got.hours = JSON.stringify(DEFAULT_HOURS);
-  const values = Object.fromEntries(keys.map(k => [k, got[k] || null]));
-  await database('set', { values });
-  const orders = (await sheetCall('orders.list', { from: '' }) || []).filter(Boolean);
-  const ratings = (await sheetCall('ratings.list')) || [];
-  await copyIn({ orders, ratings }, o => (o.test === true || isTestOrder(o) ? 'test' : 'live'));
-  const back = await database('get', { keys });
-  const [live, test] = [await database('orders.list', {}, 'live'), await database('orders.list', {}, 'test')];
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const byId = Object.fromEntries([...live, ...test].map(o => [o.id, o]));
   return {
-    parts: keys.filter(k => values[k]).length,
-    partsMatch: keys.every(k => (back[k] || null) === values[k]),
-    orders: orders.length,
-    ordersMatch: orders.every(o => same({ ...o, status: 0 }, { ...byId[o.id], status: 0 }) && byId[o.id].status === (o.status || 'new')),
+    values: Object.fromEntries(MOVES.map(k => [k, got[k] || null])),
+    orders: ((await sheetCall('orders.list', { from: '' })) || []).filter(Boolean),
+    ratings: (await sheetCall('ratings.list')) || []
+  };
+}
+const isTest = o => o.test === true || isTestOrder(o);
+
+export async function copyFromSheet() {
+  const { values, orders, ratings } = await sheetData();
+  await database('set', { values });
+  await copyIn({ orders, ratings }, o => (isTest(o) ? 'test' : 'live'));
+  return compareWithSheet();
+}
+
+export async function compareWithSheet() {
+  const { values, orders, ratings } = await sheetData();
+  const back = await database('get', { keys: MOVES });
+  const byId = Object.fromEntries((await database('orders.list', {}, 'live')).map(o => [o.id, o]));
+  const rated = new Set((await database('ratings.list', {}, 'live')).map(r => r.id));
+  const real = orders.filter(o => !isTest(o));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  return {
+    parts: MOVES.filter(k => values[k]),
+    partsDifferent: MOVES.filter(k => (back[k] || null) !== values[k]),
+    orders: real.length,
+    ordersMatch: real.every(o => byId[o.id] && same({ ...o, status: o.status || 'new' }, { ...byId[o.id] })),
     ratings: ratings.length,
-    ratingsMatch: (await database('ratings.list', {}, 'live')).filter(r => ratings.some(x => x.id === r.id)).length === new Set(ratings.map(r => r.id)).size
+    ratingsMatch: ratings.every(r => rated.has(r.id))
   };
 }
