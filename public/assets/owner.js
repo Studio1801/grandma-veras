@@ -671,7 +671,7 @@ function openReviewSheet() {
         <p class="ow-err" data-sheet-err></p>
       </div>
       <aside class="rv-pv">
-        <div class="rv-pv-tabs" role="tablist"><button type="button" role="tab" data-pvm="text" aria-selected="true">Text message</button><button type="button" role="tab" data-pvm="email" aria-selected="false">Email</button></div>
+        <div class="rv-pv-tabs" role="group" aria-label="Preview"><button type="button" data-pvm="text" aria-pressed="true">Text message</button><button type="button" data-pvm="email" aria-pressed="false">Email</button></div>
         <div class="rv-pv-stage" data-pvm-stage>${rvPreviewHTML(sample, cfg, mode)}</div>
         <p class="rv-pv-note">How ${esc(firstName(sample))} would see it.</p>
       </aside>
@@ -691,7 +691,7 @@ function openReviewSheet() {
     const t = e.target.closest('[data-pvm]');
     if (!t) return;
     mode = t.dataset.pvm;
-    $$('[data-pvm]', form).forEach(b => b.setAttribute('aria-selected', String(b === t)));
+    $$('[data-pvm]', form).forEach(b => b.setAttribute('aria-pressed', String(b === t)));
     draw();
   });
 }
@@ -796,7 +796,7 @@ function renderReviews() {
       </section>
     </aside>
     <div class="rvw-main">
-      <div class="rvw-filter" role="tablist"><button type="button" role="tab" data-rvw-f="all" aria-selected="${rvwFilter === 'all'}">All<span>${n}</span></button><button type="button" role="tab" data-rvw-f="open" aria-selected="${rvwFilter === 'open'}">Needs a reply<span>${open}</span></button>${list.some(r => r.sample) ? '<button type="button" class="rvw-clear" data-rvw-clear>Remove samples</button>' : ''}</div>
+      <div class="rvw-filter" role="group" aria-label="Which ratings"><button type="button" data-rvw-f="all" aria-pressed="${rvwFilter === 'all'}">All<span>${n}</span></button><button type="button" data-rvw-f="open" aria-pressed="${rvwFilter === 'open'}">Needs a reply<span>${open}</span></button>${list.some(r => r.sample) ? '<button type="button" class="rvw-clear" data-rvw-clear>Remove samples</button>' : ''}</div>
       ${shown.length ? shown.map(reviewCard).join('') : `<div class="or-empty"><p>${n ? 'Every rating has a reply.' : 'No ratings yet.'}</p><small>${n ? 'Nice work.' : 'When a customer picks up, the review text asks them how it was. Their stars and comment show up here.'}</small></div>`}
     </div>
   </div>`;
@@ -917,7 +917,7 @@ function dayTab(d) {
   const n = S.orders.filter(o => o.pickup.date === d && o.status !== 'cancelled').length;
   const todo = S.orders.filter(o => o.pickup.date === d && o.status === 'new').length;
   const rel = relDay(d);
-  return `<button type="button" role="tab" data-day="${d}" aria-selected="${S.day === d && !S.query}">
+  return `<button type="button" data-day="${d}" aria-pressed="${S.day === d && !S.query}">
     <span class="d-rel">${esc(rel === 'Today' || rel === 'Tomorrow' ? rel : prettyDate(d, { weekday: 'short' }))}${todo ? '<i class="todo"></i>' : ''}</span>
     <span class="d-num">${esc(prettyDate(d, { day: 'numeric' }))}<small>${esc(prettyDate(d, { month: 'short' }))}</small></span>
     <span class="d-n">${n ? plural(n, 'order') : 'None yet'}</span>
@@ -971,7 +971,7 @@ function moveStripInk(animate = true) {
   const strip = $('[data-strip]');
   if (!strip || strip.closest('[hidden]')) return;
   const ink = $('[data-strip-ink]', strip);
-  const on = $('[aria-selected="true"]', strip);
+  const on = $('[aria-pressed="true"]', strip);
   if (!on) { ink.style.opacity = '0'; return; }
   if (!animate) ink.classList.add('still');
   ink.style.opacity = '1';
@@ -987,7 +987,7 @@ function renderStrip() {
   const strip = $('[data-strip]');
   if (!strip) return;
   strip.innerHTML = `<span class="strip-ink" data-strip-ink aria-hidden="true"></span>${orderDays().map(dayTab).join('')}
-    <button type="button" role="tab" data-day="past" class="past" aria-selected="${S.day === 'past' && !S.query}"><span class="d-rel">Earlier</span><span class="d-num past-num">30<small>days</small></span><span class="d-n">History</span></button>`;
+    <button type="button" data-day="past" class="past" aria-pressed="${S.day === 'past' && !S.query}"><span class="d-rel">Earlier</span><span class="d-num past-num">30<small>days</small></span><span class="d-n">History</span></button>`;
   moveStripInk(false);
 }
 
@@ -1014,7 +1014,7 @@ function renderOrders() {
   </div>
   <p class="pg-lede" data-orders-lede>${esc(ordersSummary())}</p>
   <div data-rv-ready>${rvReadyHTML()}</div>
-  <div class="strip" role="tablist" aria-label="Pickup day" data-strip></div>
+  <div class="strip" role="group" aria-label="Pickup day" data-strip></div>
   <div class="or-body" data-order-body>${orderBody()}</div>`;
   renderStrip();
 }
@@ -1049,7 +1049,7 @@ V('orders').addEventListener('click', async e => {
     const dir = order.indexOf(t.dataset.day) > order.indexOf(S.day) ? 'day-fwd' : 'day-back';
     S.day = t.dataset.day;
     if (S.query) { S.query = ''; $('[data-osearch]').value = ''; }
-    $$('[data-day]').forEach(b => b.setAttribute('aria-selected', String(b === t)));
+    $$('[data-day]').forEach(b => b.setAttribute('aria-pressed', String(b === t)));
     moveStripInk(true);
     transition(() => { $('[data-order-body]').innerHTML = orderBody(); }, dir);
     return;
@@ -1069,7 +1069,7 @@ V('orders').addEventListener('input', e => {
   if (!e.target.matches('[data-osearch]')) return;
   S.query = e.target.value;
   $('[data-order-body]').innerHTML = orderBody();
-  $$('[data-day]').forEach(b => b.setAttribute('aria-selected', String(!S.query && b.dataset.day === S.day)));
+  $$('[data-day]').forEach(b => b.setAttribute('aria-pressed', String(!S.query && b.dataset.day === S.day)));
   moveStripInk(true);
 });
 
@@ -1123,12 +1123,12 @@ function itemRow(it, gi, ii) {
   const tags = [sv.length > 1 ? 'Hot or frozen' : sv[0] ? SERVE[sv[0]] + ' only' : '', prepDays(it) > 1 ? `${prepDays(it)} days notice` : prepDays(it) === 0 ? 'Same day' : '', it.window ? `Pickup ${fmtRange(it.window.from, it.window.to)}` : '',].filter(Boolean);
   const detail = [it.flavors ? `${it.flavors.length} ${it.id === 'empanadas' ? 'fillings' : 'flavors'}` : (it.desc || ''), ...tags].filter(Boolean).join(' \u00b7 ');
   return `<li class="mn-item${it.hidden ? ' off' : ''}" data-ii="${ii}">
-    <button type="button" class="mn-open" data-item-edit aria-label="Edit ${esc(it.name)}">
+    <button type="button" class="mn-open" data-item-edit><span class="sr-only">Edit </span>
       <span class="mn-ph">${photoOrMark(it.photo, it.name)}</span>
       <span class="mn-txt"><strong>${esc(it.name)}${it.sub ? ` <i>${esc(it.sub)}</i>` : ''}</strong>${detail ? `<small>${esc(detail)}</small>` : ''}</span>
       <span class="mn-price">${esc(priceText({ sizes: it.sizes.map(z => ({ ...z, price: Number(z.price) || 0 })) }))}</span>
     </button>
-    ${it.id ? `<button type="button" class="mn-stock${maxPerDay(it) || it.stock ? ' set' : ''}" data-stock-open aria-label="Daily stock for ${esc(it.name)}"><b>${maxPerDay(it) || (it.stock ? 'Set' : 'No')}</b><small>${maxPerDay(it) ? 'a day' : it.stock ? 'by day' : 'limit'}</small></button>` : ''}
+    ${it.id ? `<button type="button" class="mn-stock${maxPerDay(it) || it.stock ? ' set' : ''}" data-stock-open><span class="sr-only">Daily stock for ${esc(it.name)}: </span><b>${maxPerDay(it) || (it.stock ? 'Set' : 'No')}</b><small>${maxPerDay(it) ? 'a day' : it.stock ? 'by day' : 'limit'}</small></button>` : ''}
     <label class="mn-avail">${sw(!it.hidden, `data-soldout="${gi}.${ii}"`, `${it.name} available today`)}<em>${it.hidden ? 'Sold out' : 'Available'}</em></label>
   </li>`;
 }

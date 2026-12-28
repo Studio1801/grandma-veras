@@ -76,7 +76,7 @@ const footer = `<footer class="site-foot">
   </div>
   <div class="wrap foot-base">
     <span class="foot-sign"><img class="mark" src="/logo.png" width="290" height="238" alt="" loading="lazy"><span>Grandma Vera's Bakery, family recipes since 1994</span></span>
-    <nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+    <nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/accessibility">Accessibility</a></nav>
   </div>
 </footer>`;
 
@@ -341,6 +341,28 @@ const terms = page({
 </div>`
 });
 
+/* Accessibility */
+const accessibility = page({
+  path: '/accessibility', title: "Accessibility | Grandma Vera's Bakery", description: "How Grandma Vera's Bakery makes this website work for everyone, and how to get help.",
+  body: `<section class="page-head"><div class="wrap"><h1>Accessibility</h1><p>We want everyone to be able to use this website and order from the bakery.</p></div></section>
+<div class="wrap prose">
+  <h2>Need help?</h2>
+  <p>If something here does not work for you, tell us and we will help. Call <a href="tel:+12409946434">${PHONE}</a> or email <a href="mailto:GrandmaVeras@gmail.com">GrandmaVeras@gmail.com</a>. It helps to say which page you were on and what went wrong.</p>
+  <h2>What we do</h2>
+  <ul>
+    <li>The website and the order form work with only a keyboard.</li>
+    <li>Headings, buttons, forms and photos have labels for screen readers.</li>
+    <li>Text is checked for contrast, and pages still work when you zoom in.</li>
+    <li>If something is missing in the order form, it tells you what to fix.</li>
+    <li>If your device is set to reduce motion, the website turns its animations off.</li>
+  </ul>
+  <h2>The standard we follow</h2>
+  <p>We aim to meet the Web Content Accessibility Guidelines (WCAG) 2.1, Level AA. We last checked this website on December 28, 2026.</p>
+  <h2>Other websites</h2>
+  <p>Our links to Google Maps, Instagram and Facebook open their websites, and we do not control how those work. If one gives you trouble, contact us.</p>
+</div>`
+});
+
 /* 404 */
 const notFound = page({
   path: '/404', title: "Page not found | Grandma Vera's Bakery", description: 'Page not found.', noindex: true,
@@ -364,7 +386,7 @@ const thanks = page({
   body: `<section class="thanks-page"><div class="wrap"><div class="ticket-wrap" data-thanks aria-live="polite"><p class="thanks-wait"><span class="thanks-dot" aria-hidden="true"></span>Loading your order\u2026</p></div></div></section>`
 });
 
-const pages = { 'thanks.html': thanks, 'review.html': review, 'index.html': home, 'hours.html': hours, 'privacy.html': privacy, 'terms.html': terms, '404.html': notFound };
+const pages = { 'thanks.html': thanks, 'review.html': review, 'index.html': home, 'hours.html': hours, 'privacy.html': privacy, 'terms.html': terms, 'accessibility.html': accessibility, '404.html': notFound };
 for (const [name, html] of Object.entries(pages)) writeFileSync(join(out, name), html);
 // The dashboard's server file reads these two.
 writeFileSync(join(out, '../api/_owner.html'), owner);
