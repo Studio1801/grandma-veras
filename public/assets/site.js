@@ -1,4 +1,4 @@
-import { DEFAULT_HOURS, DAYS, DAY_NAMES, TZ, fmtTime, fmtRange, todayYMD, addDays, dayKey, prettyDate , DEFAULT_CONTENT, fmtCopy, fmtParas } from './core.js';
+import { payModeOf, DEFAULT_HOURS, DAYS, DAY_NAMES, TZ, fmtTime, fmtRange, todayYMD, addDays, dayKey, prettyDate , DEFAULT_CONTENT, fmtCopy, fmtParas } from './core.js';
 import { sheetsHTML, goodsHTML } from './render.js';
 import './local.js';
 
@@ -174,7 +174,7 @@ export function loadContent() {
 export function applyContent(c) {
   TEST_MODE.on = !PREVIEW && SIGNED_IN && c.ordering !== 'on';
   document.documentElement.dataset.ordering = c.ordering === 'on' || TEST_MODE.on ? 'on' : 'soon';
-  document.documentElement.dataset.payment = ['online', 'pickup', 'both'].includes(c.payment) ? c.payment : 'both';
+  document.documentElement.dataset.payment = payModeOf(c.payment);
   let tb = document.querySelector('[data-test-bar]');
   if (TEST_MODE.on && !tb) {
     tb = document.createElement('p');

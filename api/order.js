@@ -5,7 +5,7 @@ import * as square from './_square.js';
 import { HOLD_MINUTES, countsTowardLimits, sweep } from './_payments.js';
 import { getMenu, createOrder } from './_data.js';
 import { takeStock } from './_catalog.js';
-import { todayYMD, itemIdOf, priceLine, pickupSpots, spotWindow, upcomingDates, prettyDate, stockFor, pickupSlots, slotSettings, fmtTime, pickupRange, rangeLabel } from '../public/assets/core.js';
+import { payModeOf, todayYMD, itemIdOf, priceLine, pickupSpots, spotWindow, upcomingDates, prettyDate, stockFor, pickupSlots, slotSettings, fmtTime, pickupRange, rangeLabel } from '../public/assets/core.js';
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const makeId = () => 'GV-' + Array.from({ length: 5 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
@@ -89,7 +89,7 @@ export default async function handler(req, res) {
   if (content.ordering !== 'on' && !tester) return res.status(403).json({ error: 'Online ordering is coming soon. For now, please call 240-994-6434.' });
 
   // How the customer pays: online through Square, at pickup, or their choice (content.payment).
-  const payMode = ['online', 'pickup', 'both'].includes(content.payment) ? content.payment : 'both';
+  const payMode = payModeOf(content.payment);
   let pay = payMode === 'both' ? (body.pay === 'pickup' ? 'pickup' : 'online') : payMode;
   if (pay === 'online' && !square.isConnected()) {
     if (payMode === 'both') pay = 'pickup';

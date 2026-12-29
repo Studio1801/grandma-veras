@@ -1,10 +1,10 @@
 // Ordering straight from the menu sheets: add dishes, then check out in a side panel.
-import { MENU, priceLine, money, pickupSpots, upcomingDates, spotWindow, prettyDate, pickupSlots, fmtTime, SERVE, pickupRange, rangeLabel, todayYMD } from './core.js';
+import { payModeOf, MENU, priceLine, money, pickupSpots, upcomingDates, spotWindow, prettyDate, pickupSlots, fmtTime, SERVE, pickupRange, rangeLabel, todayYMD } from './core.js';
 import { loadHours, TEST_MODE } from './site.js';
 
 const STORE = 'gv-cart';
 const PENDING = 'gv-pending-order';
-let payMode = 'both'; // online | pickup | both, from the dashboard (content.payment)
+let payMode = payModeOf(''); // online | pickup | both, from the dashboard (content.payment)
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let menu = MENU;
 let ITEMS = {};
@@ -60,7 +60,7 @@ document.body.insertAdjacentHTML('beforeend', `
     <form class="drawer-form" data-cart-form novalidate>
       <ul class="cart-lines" data-cart-lines></ul>
       <p class="cart-total" data-cart-total></p>
-      <p class="cart-pay">Prices from the current menu. You pay when you pick up.</p>
+      <p class="cart-pay">${payModeOf('') === 'online' ? 'Prices from the current menu. You pay online when you order.' : 'Prices from the current menu.'}</p>
 
       <fieldset aria-describedby="err-spot">
         <legend>Where will you pick up?</legend>
@@ -461,7 +461,7 @@ function showConfirmation(o) {
 
 // The owner may have changed the menu: use the saved one and drop anything no longer sold.
 document.addEventListener('gv:content', e => {
-  payMode = ['online', 'pickup', 'both'].includes(e.detail.payment) ? e.detail.payment : 'both';
+  payMode = payModeOf(e.detail.payment);
   renderPay();
   menu = e.detail.menu || MENU;
   indexItems();

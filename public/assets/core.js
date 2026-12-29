@@ -360,7 +360,7 @@ export const DEFAULT_COPY = {
   signRole: "Vera's grandson",
   menuKicker: 'The menu',
   menuTitle: 'Order ahead, pick up fresh.',
-  menuIntro: "Choose what you'd like right here and collect it at our Rockville kitchen or at the market. Nothing is charged online.",
+  menuIntro: "Choose what you'd like right here and collect it at our Rockville kitchen or at the market. You pay online when you order.",
   menuFlag: '',
   marketsTitle: "Weekends, we're at the market.",
   igLine: 'See what came out of the oven this week.',
@@ -393,7 +393,10 @@ export const DEFAULT_PHOTOS = {
 
 // ordering: 'soon' shows the menu with "online ordering coming soon"; 'on' turns on the order buttons and checkout.
 // payment: 'online' (Square), 'pickup', or 'both' (customer picks).
-export const DEFAULT_CONTENT = { schema: 2, ordering: 'soon', payment: 'both', menu: MENU, copy: DEFAULT_COPY, photos: DEFAULT_PHOTOS, updatedAt: null };
+// For now every order is paid online (Kevin, Dec 28, 2026). Set PAY_ONLY to '' to bring the choice back.
+export const PAY_ONLY = 'online';
+export const payModeOf = v => PAY_ONLY || (['online', 'pickup', 'both'].includes(v) ? v : 'both');
+export const DEFAULT_CONTENT = { schema: 2, ordering: 'soon', payment: payModeOf(''), menu: MENU, copy: DEFAULT_COPY, photos: DEFAULT_PHOTOS, updatedAt: null };
 export const MAX_GOODS = 12;
 
 // Brings content saved by an older version of the site up to date.
@@ -402,7 +405,8 @@ export function upgradeContent(c) {
   const out = JSON.parse(JSON.stringify(c));
   if (!out.copy) out.copy = {};
   if (out.ordering !== 'on') out.ordering = 'soon';
-  if (!['online', 'pickup', 'both'].includes(out.payment)) out.payment = 'both';
+  out.payment = payModeOf(out.payment);
+  if (out.payment === 'online' && out.copy && out.copy.menuIntro) out.copy = { ...out.copy, menuIntro: out.copy.menuIntro.replace('Nothing is charged online.', 'You pay online when you order.') };
   for (const f of COPY_FIELDS) if (out.copy[f.key] === undefined) out.copy[f.key] = DEFAULT_COPY[f.key];
   if (!out.photos) out.photos = JSON.parse(JSON.stringify(DEFAULT_PHOTOS));
   if (!Array.isArray(out.photos.goods)) out.photos.goods = JSON.parse(JSON.stringify(DEFAULT_PHOTOS.goods));
@@ -435,7 +439,7 @@ const okSrc = v => typeof v === 'string' && (/^\/photos\/[a-z0-9-]+\.(jpg|jpeg|p
 
 // Cleans whatever the owner page sends, so the public site never breaks.
 export function cleanContent(input) {
-  const out = { schema: 3, ordering: input && input.ordering === 'on' ? 'on' : 'soon', payment: input && ['online', 'pickup', 'both'].includes(input.payment) ? input.payment : 'both', menu: [], copy: {}, photos: {}, updatedAt: new Date().toISOString() };
+  const out = { schema: 3, ordering: input && input.ordering === 'on' ? 'on' : 'soon', payment: payModeOf(input && input.payment), menu: [], copy: {}, photos: {}, updatedAt: new Date().toISOString() };
   const groups = Array.isArray(input && input.menu) ? input.menu.slice(0, 12) : [];
   const usedItems = new Set();
   for (const g of groups) {

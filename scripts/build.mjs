@@ -330,7 +330,7 @@ const terms = page({
   <h2>Ordering</h2>
   <p>Orders placed on this website are for pickup only. We do not deliver. Please order at least one day ahead.</p>
   <h2>Paying</h2>
-  <p>Depending on what the order page offers, you pay online when you order, or when you pick up. Online payments are taken by Square on its own secure page, and Square sends your receipt. If we cancel an order you paid online, we refund it to your card.</p>
+  <p>You pay online when you order. Payments are taken by Square on its own secure page, and Square sends your receipt. If we cancel an order you paid online, we refund it to your card.</p>
   <h2>Changes and cancellations</h2>
   <p>If you need to change or cancel an order, call us at <a href="tel:+12409946434">${PHONE}</a> as early as you can. If we cannot fill an order, we will call you.</p>
   <h2>Pickup</h2>
@@ -360,7 +360,7 @@ const accessibility = page({
   <h2>The standard we follow</h2>
   <p>We aim to meet the Web Content Accessibility Guidelines (WCAG) 2.1, Level AA. We last checked this website on December 28, 2026.</p>
   <h2>Other websites</h2>
-  <p>Our links to Google Maps, Instagram and Facebook open their websites, and we do not control how those work. If one gives you trouble, contact us.</p>
+  <p>You pay for online orders on a page run by Square. Our links to Google Maps, Instagram and Facebook open their websites, and we do not control how those work. If one gives you trouble, contact us.</p>
 </div>`
 });
 
