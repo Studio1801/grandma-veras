@@ -3,7 +3,7 @@
 // Menu, hours and website edits save on their own to a draft. Preview shows the draft; Publish puts it live.
 // Sold out switches and order changes go live right away.
 import './local.js';
-import { DAY_NAMES, COPY_FIELDS, PHOTO_SLOTS, TZ, MAX_GOODS, slug, money, priceText, todayYMD, addDays, prettyDate, dayKey, fmtRange, upgradeContent, SERVE, serveOptions, prepDays, maxPerDay, stockFor, itemWindow, slotSettings } from './core.js';
+import { DAY_NAMES, COPY_FIELDS, PHOTO_SLOTS, TZ, MAX_GOODS, slug, money, priceText, todayYMD, addDays, prettyDate, dayKey, fmtRange, upgradeContent, SERVE, serveOptions, prepDays, maxPerDay, stockFor, itemWindow, slotSettings, priceLine, upcomingDates, spotWindow, pickupSpots, fmtTime } from './core.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -29,7 +29,7 @@ const S = {
   status: { any: false },
   day: null, query: '', checkedAt: null,
   save: 'idle', saveMsg: '',
-  ratingsMap: {}, replies: {}
+  ratingsMap: {}, replies: {}, realOrders: []
 };
 
 // On owner.grandmaveras.com the dashboard sits at the root, so links to the public website point at www.
@@ -40,13 +40,14 @@ const V = name => $(`[data-v="${name}"]`);
 
 /* ---------- Basics ---------- */
 async function api(url, body) {
+  if (url === '/api/orders' && body && isPractice(body.id)) return keepPractice(body); // never leaves this page
   try { return await Login.ask(url, body === undefined ? 'GET' : 'POST', body); }
   catch (err) { if (err.out) { forget(); throw new Error('signed out'); } throw err; }
 }
 // Signed out, or this device was removed: customer details leave this page's memory too.
 function forget() {
   clearInterval(pollTimer);
-  S.orders = []; S.ratingsMap = {}; S.replies = {}; S.seen = new Set();
+  S.orders = []; S.realOrders = []; S.ratingsMap = {}; S.replies = {}; S.seen = new Set();
 }
 
 let toastTimer = null;
@@ -380,6 +381,8 @@ async function practice(on) {
   if (!ok) return;
   try {
     S.status = (await api('/api/publish', { action: 'practice', on })).status;
+    withPractice();
+    if (S.view === 'orders') renderOrders();
     renderChrome();
     toast(on ? 'Practice mode is on.' : 'Practice mode is off. Changes can go on the website now.');
   } catch (err) { toast(err.message, true); }
@@ -859,6 +862,53 @@ V('reviews').addEventListener('input', e => { if (e.target.matches('[data-grow]'
 // A rating sent from the rating page in another tab shows up here without a reload.
 addEventListener('storage', e => { if (e.key === 'gv-sample-ratings' && S.view === 'reviews') renderReviews(); });
 
+/* ---------- Practice orders ---------- */
+// Made-up orders shown while practice mode is on, so the owner can try the buttons. They live only in this open tab: they
+// are never saved with the real orders, never count toward limits, and are gone when practice mode is turned off.
+const isPractice = id => /^GV-PRAC/.test(id || '');
+function keepPractice({ id, status, action }) {
+  Login.keep('practice', { ...(Login.kept('practice') || {}), [id]: action === 'delete' ? 'deleted' : status });
+  return { id, status };
+}
+function practiceOrders() {
+  if (!S.status.practice || !S.content || !S.hours) return [];
+  const today = todayYMD();
+  const done = Login.kept('practice') || {};
+  const spots = pickupSpots(S.hours);
+  const days = upcomingDates(S.hours, 'kitchen', 2);
+  const market = spots.find(p => p.market);
+  const marketDay = market && upcomingDates(S.hours, market.id, 1)[0];
+  const open = spotWindow(S.hours, 'kitchen', today) ? today : days[0];
+  const next = days.find(d => d !== open);
+  const names = allItemsOf(S.content);
+  const line = ([id, qty, serve]) => {
+    const it = names.find(x => x.id === id);
+    if (!it || !it.sizes.length) return null;
+    const way = serveOptions(it).length > 1 ? serve || 'hot' : '';
+    return priceLine(it.flavors && it.flavors.length ? `${id}.${it.flavors[0].id}` : id, it.sizes[0].id, qty, S.content.menu, way);
+  };
+  const some = n => names.filter(x => x.id && x.sizes.length).slice(n, n + 2).map((x, i) => [x.id, i + 1]);
+  return [
+    ['A', 'new', open, 'kitchen', '10:00', 'Maria', [['empanadas', 6], ['pao-de-queijo', 4]], 'Can you cut the empanadas in half?'],
+    ['B', 'ready', open, 'kitchen', '11:30', 'James', [['churros', 3], ['scones', 2]], ''],
+    ['C', 'picked-up', open, 'kitchen', '09:30', 'Priya', [['chocolate-chip-cookie', 6]], ''],
+    ['D', 'new', next, 'kitchen', '12:00', 'Daniel', [['empanadas', 12, 'frozen'], ['apple-turnover', 2]], 'Frozen ones are for later this week.'],
+    ['E', 'new', marketDay, market && market.id, market && market.market.from, 'Sofia', [['churros', 4], ['pao-de-queijo', 6]], '']
+  ].map(([k, status, date, spot, time, name, want, notes], n) => {
+    const items = (want.map(line).filter(Boolean).length ? want : some(n)).map(line).filter(Boolean);
+    const id = `GV-PRAC${k}`;
+    if (!date || !items.length || done[id] === 'deleted') return null;
+    const p = spots.find(x => x.id === spot);
+    return {
+      id, practice: true, status: done[id] || status, createdAt: new Date().toISOString(), payment: 'Pay at pickup',
+      customer: { name, phone: `240-555-010${n + 1}` },
+      pickup: { spot, place: p.label, address: p.detail, date, time, timeLabel: fmtTime(time), window: spotWindow(S.hours, spot, date) || '' },
+      items, total: items.reduce((a, i) => a + i.total, 0), notes
+    };
+  }).filter(Boolean);
+}
+const withPractice = () => { S.orders = [...S.realOrders, ...practiceOrders()]; };
+
 /* ---------- Orders ---------- */
 async function loadOrders(announce = false) {
   try {
@@ -873,7 +923,8 @@ async function loadOrders(announce = false) {
       else if (fresh.length > 1) toast(`${fresh.length} new orders came in.`);
       announceOrders(fresh);
     }
-    S.orders = list;
+    S.realOrders = list;
+    withPractice();
     list.forEach(o => S.seen.add(o.id));
   } catch (err) { toast(err.message, true); }
 }
@@ -916,7 +967,7 @@ function ticket(o, { state = false } = {}) {
       <h4>${esc(o.customer.name)}</h4>
       ${state ? `<span class="tk-state s-${esc(o.status)}">${STATE[o.status] || 'To pack'}</span>` : o.pickup.timeLabel ? `<span class="tk-time">${esc(o.pickup.timeLabel)}</span>` : `<span class="tk-code">${esc(o.id)}</span>`}
     </header>
-    <p class="tk-sub"><a href="tel:${esc(phone.replace(/[^\d+]/g, ''))}">${esc(phone)}</a>${o.customer.email ? `<a href="mailto:${esc(o.customer.email)}">${esc(o.customer.email)}</a>` : ''}<span>${esc(where)}</span></p>
+    <p class="tk-sub"><a href="tel:${esc(phone.replace(/[^\d+]/g, ''))}">${esc(phone)}</a>${o.customer.email ? `<a href="mailto:${esc(o.customer.email)}">${esc(o.customer.email)}</a>` : ''}<span>${esc(where)}</span>${o.practice ? '<span class="tk-prac">Practice order, not a real one</span>' : ''}</p>
     <span class="tk-tear" aria-hidden="true"></span>
     <ul class="tk-items">${(o.items || []).map(i => `<li><b>${i.qty}</b><span class="n">${esc(i.name)}${i.size ? ` <em>${esc(i.size.toLowerCase())}</em>` : ''}${i.serve ? ` <em class="sv sv-${esc(i.serve)}">${esc(SERVE[i.serve] || i.serve)}</em>` : ''}</span><span class="l" aria-hidden="true"></span><span class="p">${money(i.total)}</span></li>`).join('')}</ul>
     ${o.notes ? `<p class="tk-note">${esc(o.notes)}</p>` : ''}
@@ -1124,7 +1175,8 @@ async function deleteOrder(id) {
   if (!(await ask({ title: 'Delete this order for good?', text: `${o.customer.name}, ${o.id}. It cannot be brought back.`, ok: 'Delete order', cancel: 'Keep it', danger: true }))) return;
   try {
     await api('/api/orders', { id, action: 'delete' });
-    S.orders = S.orders.filter(x => x.id !== id);
+    S.realOrders = S.realOrders.filter(x => x.id !== id);
+    withPractice();
     refreshOrderBody();
     toast('Order deleted.');
   } catch (err) { toast(err.message, true); }
@@ -2018,6 +2070,7 @@ async function loadAll() {
   S.hours = draftH.hours || draftH;
   S.liveHours = liveH;
   S.status = draftC.status || { any: false };
+  withPractice();
 }
 
 
