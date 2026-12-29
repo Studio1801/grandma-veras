@@ -2,7 +2,7 @@
 // before any sign-in box. The username and password (_login.js) still come after this: a device alone opens nothing.
 //   An approved device keeps a long random code in a cookie. The database only holds a scrambled copy, so the table can't be used to get in.
 //   If the database is missing or a setting is wrong, the answer is always no.
-const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
+const { createHash, createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
 const db = require('./_store.js');
 const NAME = `${require('./_client.js').id}_dev`, DAYS = 400;
 
@@ -23,5 +23,9 @@ const renew = (req, res) => keep(res, mine(req));
 // our way back in when no device is approved: DEVICE_KEY in Vercel, 20 characters or more. Shorter ones are ignored
 const isKey = s => { const k = process.env.DEVICE_KEY || ''; return k.length >= 20 && timingSafeEqual(createHash('sha256').update(k).digest(), createHash('sha256').update(String(s)).digest()); };
 
+// the one link for everybody: always the same, never runs out, made from DEVICE_KEY so it isn't kept anywhere. A new DEVICE_KEY turns the old link off
+const link = () => { const k = process.env.DEVICE_KEY || ''; return k.length >= 20 ? createHmac('sha256', k).update(`${NAME}-link`).digest('base64url') : ''; };
+const isLink = s => { const l = link(); return !!l && timingSafeEqual(createHash('sha256').update(l).digest(), createHash('sha256').update(String(s)).digest()); };
+
 const gone = res => { res.setHeader('Cache-Control', 'no-store'); return res.status(404).json({ error: 'Not found.' }); };
-module.exports = { ok, keep, renew, isKey, scramble, code, gone, has: req => !!mine(req) };
+module.exports = { ok, keep, renew, isKey, link, isLink, scramble, code, gone, has: req => !!mine(req) };
