@@ -111,6 +111,8 @@ const clock = d => new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numer
 const sw = (on, attrs, label) => `<label class="sw"><input type="checkbox" ${on ? 'checked' : ''} ${attrs} aria-label="${esc(label)}"><span aria-hidden="true"></span></label>`;
 const fileInput = (attrs, multiple = false) => `<input type="file" accept="image/jpeg,image/png,image/webp,image/heic" ${multiple ? 'multiple' : ''} ${attrs}>`;
 const allItemsOf = c => (c.menu || []).flatMap(g => g.items || []);
+// The same item on the live website, for switches that are live right away. In practice mode the live menu is left alone.
+const liveTwin = id => (S.status.practice ? undefined : allItemsOf(S.live).find(x => x.id === id));
 const allItems = () => S.content.menu.flatMap((g, gi) => g.items.map((it, ii) => ({ it, gi, ii, group: g.group })));
 const copyField = key => COPY_FIELDS.find(f => f.key === key);
 const grow = el => { el.style.height = 'auto'; el.style.height = `${el.scrollHeight + 2}px`; };
@@ -237,6 +239,17 @@ function renderChrome() {
   const badge = $('[data-new-count]');
   if (badge) { badge.hidden = !fresh; badge.textContent = fresh; }
 
+  const practice = Boolean(S.status.practice);
+  const strip = $('[data-practice]');
+  if (strip.hidden === practice) {
+    strip.hidden = !practice;
+    strip.innerHTML = practice ? `<span><b>Practice mode.</b> Change anything you like. Nothing shows on the website yet.</span>${S.studio ? '<button type="button" data-practice-off>Turn off</button>' : ''}` : '';
+    $('[data-dock]').dataset.html = '';
+    sizeBand();
+  }
+  const on = $('#dl-practice');
+  if (on) on.hidden = practice || !S.studio;
+
   const dock = $('[data-dock]');
   const hasDraft = S.status.any || dirty.content || dirty.hours;
   document.body.classList.toggle('has-dock', hasDraft);
@@ -246,14 +259,14 @@ function renderChrome() {
   const note = S.save === 'saving' ? 'Saving\u2026'
     : S.save === 'fix' ? S.saveMsg
     : S.save === 'error' ? `Not saved. ${S.saveMsg}`
-    : areas.length ? 'Saved. Customers see it once you publish.' : 'Nothing differs from the live website.';
+    : practice ? 'Saved for you. Customers don\u2019t see it.' : areas.length ? 'Saved. Customers see it once you publish.' : 'Nothing differs from the live website.';
   const bad = S.save === 'fix' || S.save === 'error';
   const html = `<span class="dock-dot ${S.save === 'saving' ? 'busy' : bad ? 'bad' : ''}" aria-hidden="true"></span>
     <span class="dock-text"><strong>${esc(title)}</strong><small class="${bad ? 'bad' : ''}">${esc(note)}</small></span>
     <span class="dock-btns">
       <button type="button" class="btn text on-dark" data-discard>Discard</button>
       <button type="button" class="btn soft on-dark" data-preview-open>Preview</button>
-      <button type="button" class="btn light" data-publish>Publish</button>
+      ${practice ? '' : '<button type="button" class="btn light" data-publish>Publish</button>'}
     </span>`;
   if (dock.dataset.html !== html) { dock.innerHTML = html; dock.dataset.html = html; }
 }
@@ -312,6 +325,8 @@ document.addEventListener('click', async e => {
   const nav = e.target.closest('[data-view], [data-go]');
   if (nav && !nav.closest('[data-preview]')) { e.preventDefault(); show(nav.dataset.view || nav.dataset.go, { anchor: nav.dataset.anchor }); return; }
   if (e.target.closest('[data-publish]')) return publish();
+  if (e.target.closest('[data-practice-off]')) return practice(false);
+  if (e.target.closest('#dl-practice')) return practice(true);
   if (e.target.closest('[data-discard]')) return discard();
   if (e.target.closest('[data-preview-open]')) return openPreview('/');
   const jump = e.target.closest('a[href^="#"]');
@@ -357,6 +372,19 @@ async function publish() {
   }
 }
 
+// Studio 1801 only. While it is on, nothing in the dashboard reaches the website.
+async function practice(on) {
+  const ok = await ask(on
+    ? { title: 'Turn practice mode on?', text: 'Publish goes away, and nothing anyone changes here shows on the website until you turn it off.', ok: 'Turn it on', cancel: 'Go back' }
+    : { title: 'Turn practice mode off?', text: `From then on, Publish and the sold out switches change the real website.${S.status.any ? ' The practice changes stay as a draft. To start clean, press Discard first.' : ''}`, ok: 'Turn it off', cancel: 'Keep it on' });
+  if (!ok) return;
+  try {
+    S.status = (await api('/api/publish', { action: 'practice', on })).status;
+    renderChrome();
+    toast(on ? 'Practice mode is on.' : 'Practice mode is off. Changes can go on the website now.');
+  } catch (err) { toast(err.message, true); }
+}
+
 async function discard() {
   const areas = changedAreas();
   const ok = await ask({
@@ -388,7 +416,7 @@ async function openPreview(path = '/') {
         <div class="seg" role="group" aria-label="Which page"><span class="seg-ink" aria-hidden="true"></span><button type="button" data-pv-page="/" aria-pressed="${path === '/'}">Home</button><button type="button" data-pv-page="/hours" aria-pressed="${path === '/hours'}">Hours page</button></div>
         <div class="seg" role="group" aria-label="Screen"><span class="seg-ink" aria-hidden="true"></span><button type="button" data-pv-size="desk" aria-pressed="true">Computer</button><button type="button" data-pv-size="phone" aria-pressed="false">Phone</button></div>
       </div>
-      <div class="pv-act"><button type="button" class="btn text on-dark" data-pv-close>Back to editing</button><button type="button" class="btn light" data-publish>Publish</button></div>
+      <div class="pv-act"><button type="button" class="btn text on-dark" data-pv-close>Back to editing</button>${S.status.practice ? '' : '<button type="button" class="btn light" data-publish>Publish</button>'}</div>
     </div>
     <div class="pv-stage" data-pv-stage><div class="pv-frame"><iframe title="Preview of the website" src="${path}?preview=1"></iframe></div></div>`;
   box.hidden = false;
@@ -1160,7 +1188,7 @@ async function setSoldOut(gi, ii, onMenu, input) {
   const row = input.closest('.mn-item');
   const apply = h => {
     if (h) it.hidden = true; else delete it.hidden;
-    const liveItem = allItemsOf(S.live).find(x => x.id === it.id);
+    const liveItem = liveTwin(it.id);
     if (liveItem) { if (h) liveItem.hidden = true; else delete liveItem.hidden; }
     if (row) { row.classList.toggle('off', h); $('em', row).textContent = h ? 'Sold out' : 'Available'; }
     input.checked = !h;
@@ -1258,7 +1286,7 @@ function openItemSheet(gi, ii) {
         <label><span class="lbl">Order ahead</span><span class="sub">How early to order</span><select class="fld" name="prepDays">${[0, 1, 2, 3, 4, 5, 6, 7].map(n => `<option value="${n}"${prepDays(it) === n ? ' selected' : ''}>${n === 0 ? 'Same day' : n === 1 ? '1 day (the day before)' : `${n} days`}</option>`).join('')}</select></label>
         <label><span class="lbl">Hot or frozen</span><span class="sub">Or let customers choose</span><select class="fld" name="serve">${[['', 'Not needed'], ['hot', 'Hot only'], ['frozen', 'Frozen only'], ['both', 'Customer picks']].map(([v, t]) => `<option value="${v}"${serveValue(it) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       </div>
-      ${isNew ? '' : `<section class="item-stock"><h3>Stock and pickup hours</h3><p class="hint">These save live right away, no need to press Save.</p><div data-stock-sec>${stockBody(S.content.menu[gi].items[ii])}</div></section>`}
+      ${isNew ? '' : `<section class="item-stock"><h3>Stock and pickup hours</h3><p class="hint">${S.status.practice ? 'These save by themselves.' : 'These save live right away, no need to press Save.'}</p><div data-stock-sec>${stockBody(S.content.menu[gi].items[ii])}</div></section>`}
       ${isNew ? '' : `<div class="f"><span class="lbl">Place on the menu</span>
         <div class="row-btns"><button type="button" class="btn soft sm" data-item-move="-1" ${ii === 0 ? 'disabled' : ''}>Move up</button><button type="button" class="btn soft sm" data-item-move="1" ${ii === g.items.length - 1 ? 'disabled' : ''}>Move down</button></div></div>`}
       <p class="ow-err" data-sheet-err></p>
@@ -1400,7 +1428,7 @@ function openStockSheet(gi, ii, keep) {
     <div class="sh-body">
       <div data-stock-sec>${stockBody(it)}</div>
     </div>
-    <footer class="sh-foot"><span class="hint">Changes go live right away.</span><button type="button" class="btn primary" data-close-sheet>Done</button></footer>
+    <footer class="sh-foot"><span class="hint">${S.status.practice ? 'Changes save by themselves.' : 'Changes go live right away.'}</span><button type="button" class="btn primary" data-close-sheet>Done</button></footer>
   </div>`);
   if (scroll) $('.sh-body').scrollTop = scroll;
 }
@@ -1419,7 +1447,7 @@ async function saveStock(date, value) {
   };
   const before = clone(it);
   apply(it, value);
-  apply(allItemsOf(S.live).find(x => x.id === it.id), value);
+  apply(liveTwin(it.id), value);
   drawStock();
   try {
     const r = await api('/api/content', { op: 'stock', id: it.id, date, value });
@@ -1444,7 +1472,7 @@ async function saveTimes(date, win) {
     } else if (win) target.window = win; else delete target.window;
   };
   const before = clone(it);
-  apply(it); apply(allItemsOf(S.live).find(x => x.id === it.id));
+  apply(it); apply(liveTwin(it.id));
   if (date) drawStock(); else drawStockSec();
   try {
     const r = await api('/api/content', { op: 'times', id: it.id, date, ...(win || {}) });
@@ -1770,7 +1798,7 @@ $('[data-sheet]').addEventListener('submit', e => {
     if (!f.elements.msg.value.trim()) { fail('Write the text first.'); return; }
     const cfg = rv.get();
     rv.set({ ...cfg, on: f.elements.on.checked, link, delay: Number(f.elements.delay.value), msg: f.elements.msg.value.trim(), subject: f.elements.subject.value.trim() || RV_DEFAULT.subject });
-    api('/api/review', { op: 'settings', link }).catch(() => {});
+    if (!S.status.practice) api('/api/review', { op: 'settings', link }).catch(() => {});
     closeSheet();
     refreshOrderBody('fade');
     toast(f.elements.on.checked ? 'Review texts saved.' : 'Review texts are off.');
@@ -2161,7 +2189,8 @@ V('site').addEventListener('focusin', e => { const row = e.target.closest('[id^=
 V('site').addEventListener('click', e => { const a = e.target.closest('.pg-index a[href^="#ws-"]'); if (a) lpSiteBlock(a.getAttribute('href').slice(4)); });
 
 let pollTimer = null;
-async function openDashboard() {
+async function openDashboard(me) {
+  S.studio = me.who === 'a';
   try { localStorage.setItem(HERE, '1'); } catch {}
   await loadAll();
   const wrap = $('[data-wait]');
@@ -2215,4 +2244,4 @@ if (SITE_ORIGIN !== location.origin) $$('a.ow-brand, a.ow-live').forEach(a => { 
 // The password older versions kept in this browser
 try { localStorage.removeItem('gv-owner'); sessionStorage.removeItem('gv-owner'); } catch {}
 
-Login.start({ open: () => openDashboard().catch(showDown), unsaved });
+Login.start({ open: me => openDashboard(me).catch(showDown), unsaved });

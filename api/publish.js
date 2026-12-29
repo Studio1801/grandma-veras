@@ -1,14 +1,21 @@
-import { draftStatus, publishDrafts, discardDrafts, readBody } from './_store.js';
-import { requireOwner } from './_private.js';
+import { draftStatus, publishDrafts, discardDrafts, practiceOn, setPractice, readBody } from './_store.js';
+import { requireOwner, requireStudio } from './_private.js';
 
 // Owner only. GET: is there a draft? POST { action: 'publish' } puts the draft live. POST { action: 'discard' } throws it away.
+// POST { action: 'practice', on } (Studio 1801): practice mode on or off.
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (!(await requireOwner(req, res))) return;
   try {
     if (req.method === 'GET') return res.status(200).json(await draftStatus());
     if (req.method === 'POST') {
-      const { action } = await readBody(req);
+      const { action, on } = await readBody(req);
+      if (action === 'practice') {
+        if (!(await requireStudio(req, res))) return;
+        await setPractice(on);
+        return res.status(200).json({ status: await draftStatus() });
+      }
+      if (action === 'publish' && (await practiceOn())) return res.status(409).json({ error: 'Practice mode is on, so nothing goes on the website yet.' });
       if (action === 'publish') return res.status(200).json({ ...(await publishDrafts()), status: await draftStatus() });
       if (action === 'discard') { await discardDrafts(); return res.status(200).json({ status: await draftStatus() }); }
       return res.status(400).json({ error: 'Unknown action.' });

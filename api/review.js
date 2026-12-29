@@ -1,4 +1,4 @@
-import { addRating, listRatings, getReviewSettings, saveReviewSettings, getReplies, saveReply, readBody, clean } from './_store.js';
+import { addRating, listRatings, getReviewSettings, saveReviewSettings, getReplies, saveReply, practiceOn, readBody, clean } from './_store.js';
 import { requireOwner } from './_private.js';
 
 const PLACE_ID = 'ChIJ6VCkPXbNt4kRowiu03PpEuM'; // Google listing "Vera's Bakery GVB", 416 N Stonestreet Ave, Rockville
@@ -26,6 +26,7 @@ export default async function handler(req, res) {
       const body = await readBody(req);
       if (body.op === 'settings') {
         if (!(await requireOwner(req, res))) return;
+        if (await practiceOn()) return res.status(409).json({ error: 'Practice mode is on, so nothing goes on the website yet.' });
         const link = clean(body.link, 300);
         await saveReviewSettings({ link });
         return res.status(200).json({ ok: true });
