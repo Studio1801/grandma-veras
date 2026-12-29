@@ -11,7 +11,6 @@ const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const TABS = ['orders', 'menu', 'hours', 'site', 'reviews'];
 const AREA_NAMES = { menu: 'Menu', hours: 'Hours', site: 'Website' };
 // One step for him: an order waits, then it is picked up. 'ready' can still come from the Square app, and counts as waiting.
-const GROUPS = [['new', 'Waiting for pickup'], ['picked-up', 'Picked up'], ['cancelled', 'Cancelled']];
 const STATE = { new: 'Waiting', ready: 'Waiting', 'picked-up': 'Picked up', cancelled: 'Cancelled' };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -958,33 +957,33 @@ function pickupWindows(d) {
 }
 
 const waiting = o => o.status === 'new' || o.status === 'ready';
-function actionsFor(o) {
-  const b = (status, label, cls) => `<button type="button" class="btn ${cls}" data-status="${status}" data-id="${esc(o.id)}">${label}</button>`;
-  if (waiting(o)) return b('cancelled', 'Cancel', 'text sm') + b('picked-up', 'Picked up', 'primary sm');
-  if (o.status === 'picked-up') return b('new', 'Undo', 'text sm');
-  return `<button type="button" class="btn text sm danger-text" data-delete-order="${esc(o.id)}">Delete</button>` + b('new', 'Restore', 'soft sm');
-}
 
+// One line per order: when, who, what, and one button. Everything else sits small underneath.
 function ticket(o, { state = false } = {}) {
   const phone = String(o.customer.phone || '');
-  const where = o.pickup.timeLabel && !state ? o.pickup.place : [o.pickup.place, o.pickup.timeLabel || o.pickup.window].filter(Boolean).join(', ');
-  return `<article class="tk s-${esc(o.status)}" style="--vtn: tk-${esc(o.id)}" data-order="${esc(o.id)}">
-    <header class="tk-head">
-      <h4>${esc(o.customer.name)}</h4>
-      ${state ? `<span class="tk-state s-${esc(o.status)}">${STATE[o.status] || 'Waiting'}</span>` : o.pickup.timeLabel ? `<span class="tk-time">${esc(o.pickup.timeLabel)}</span>` : `<span class="tk-code">${esc(o.id)}</span>`}
-    </header>
-    <p class="tk-sub"><a href="tel:${esc(phone.replace(/[^\d+]/g, ''))}">${esc(phone)}</a>${o.customer.email ? `<a href="mailto:${esc(o.customer.email)}">${esc(o.customer.email)}</a>` : ''}<span>${esc(where)}</span>${o.practice ? '<span class="tk-prac">Practice order, not a real one</span>' : ''}</p>
-    <span class="tk-tear" aria-hidden="true"></span>
-    <ul class="tk-items">${(o.items || []).map(i => `<li><b>${i.qty}</b><span class="n">${esc(i.name)}${i.size ? ` <em>${esc(i.size.toLowerCase())}</em>` : ''}${i.serve ? ` <em class="sv sv-${esc(i.serve)}">${esc(SERVE[i.serve] || i.serve)}</em>` : ''}</span><span class="l" aria-hidden="true"></span><span class="p">${money(i.total)}</span></li>`).join('')}</ul>
-    ${o.notes ? `<p class="tk-note">${esc(o.notes)}</p>` : ''}
-    ${o.refund && !o.refund.full ? `<p class="tk-note">${money(o.refund.amount)} was refunded in Square. The order is still on.</p>` : ''}
-    ${rvLine(o)}
-    <footer class="tk-foot">
-      <p class="tk-total${o.payment === 'Paid online' ? ' paid' : ''}"><small>${o.refund ? (o.refund.full ? 'Refunded' : 'Partly refunded') : o.payment === 'Paid online' ? 'Paid online' : 'Pay at pickup'}</small><strong>${money(orderTotal(o))}</strong></p>
-      <div class="tk-acts">${actionsFor(o)}</div>
-    </footer>
+  const many = pickupPlaces(o.pickup.date) > 1 || state;
+  const paid = o.refund ? (o.refund.full ? 'refunded' : `${money(o.refund.amount)} refunded`) : o.payment === 'Paid online' ? 'paid' : 'to pay at pickup';
+  const small = [
+    `<span class="rw-pay"><b>${money(orderTotal(o))}</b> ${paid}</span>`,
+    `<a href="tel:${esc(phone.replace(/[^\d+]/g, ''))}">${esc(phone)}</a>`,
+    many ? `<span>${esc(o.pickup.place)}</span>` : '',
+    waiting(o) ? `<button type="button" class="link" data-status="cancelled" data-id="${esc(o.id)}">Cancel<span class="sr-only"> ${esc(o.customer.name)}'s order</span></button>` : '',
+    o.status === 'cancelled' ? `<button type="button" class="link" data-delete-order="${esc(o.id)}">Delete<span class="sr-only"> ${esc(o.customer.name)}'s order</span></button>` : ''
+  ].filter(Boolean);
+  const b = (status, label, cls) => `<button type="button" class="btn ${cls}" data-status="${status}" data-id="${esc(o.id)}">${label}<span class="sr-only">: ${esc(o.customer.name)}</span></button>`;
+  const act = waiting(o) ? b('picked-up', 'Picked up', 'primary') : o.status === 'picked-up' ? b('new', 'Undo', 'text') : b('new', 'Restore', 'text');
+  return `<article class="tk rw s-${esc(o.status)}" style="--vtn: tk-${esc(o.id)}" data-order="${esc(o.id)}">
+    <p class="rw-time">${esc(o.pickup.timeLabel || 'Any time')}</p>
+    <div class="rw-main">
+      <h4>${esc(o.customer.name)}${o.practice ? '<span class="tk-prac">Practice</span>' : ''}${state && o.status !== 'new' ? `<span class="rw-state">${STATE[o.status]}</span>` : ''}</h4>
+      <ul class="rw-items">${(o.items || []).map(i => `<li><b>${i.qty}</b><span>${esc(i.name)}${i.size ? `, ${esc(i.size.toLowerCase())}` : ''}${i.serve ? ` <em class="sv sv-${esc(i.serve)}">${esc(SERVE[i.serve] || i.serve)}</em>` : ''}</span></li>`).join('')}</ul>
+      ${o.notes ? `<p class="tk-note">${esc(o.notes)}</p>` : ''}
+      <p class="rw-small">${small.join('')}</p>
+    </div>
+    <div class="rw-act">${act}</div>
   </article>`;
 }
+const pickupPlaces = d => new Set(S.orders.filter(o => o.pickup.date === d).map(o => o.pickup.place)).size;
 
 function bakeList(list) {
   const counts = new Map();
@@ -998,33 +997,29 @@ function bakeList(list) {
 }
 
 function dayTab(d) {
-  const n = S.orders.filter(o => o.pickup.date === d && o.status !== 'cancelled').length;
-  const todo = S.orders.filter(o => o.pickup.date === d && waiting(o)).length;
+  const n = S.orders.filter(o => o.pickup.date === d && waiting(o)).length;
   const rel = relDay(d);
-  return `<button type="button" data-day="${d}" aria-pressed="${S.day === d && !S.query}">
-    <span class="d-rel">${esc(rel === 'Today' || rel === 'Tomorrow' ? rel : prettyDate(d, { weekday: 'short' }))}${todo ? '<i class="todo"></i>' : ''}</span>
-    <span class="d-num">${esc(prettyDate(d, { day: 'numeric' }))}<small>${esc(prettyDate(d, { month: 'short' }))}</small></span>
-    <span class="d-n">${n ? plural(n, 'order') : 'None yet'}</span>
-  </button>`;
+  return `<button type="button" data-day="${d}" aria-pressed="${S.day === d && !S.query}">${esc(rel === 'Today' || rel === 'Tomorrow' ? rel : prettyDate(d, { weekday: 'short', month: 'short', day: 'numeric' }))}${n ? `<b>${n}<span class="sr-only"> waiting</span></b>` : ''}</button>`;
 }
 
 function dayView(d) {
   const day = S.orders.filter(o => o.pickup.date === d);
   const live = day.filter(o => o.status !== 'cancelled');
   const owed = live.filter(o => o.status !== 'picked-up' && o.payment !== 'Paid online').reduce((s, o) => s + orderTotal(o), 0);
+  const byTime = (a, b) => String(a.pickup.time || '99').localeCompare(String(b.pickup.time || '99'));
+  const todo = day.filter(waiting).sort(byTime);
+  const done = day.filter(o => !waiting(o)).sort(byTime);
+  const off = done.filter(o => o.status === 'cancelled').length;
+  const doneLabel = [done.length - off ? `${done.length - off} picked up` : '', off ? `${off} cancelled` : ''].filter(Boolean).join(', ');
   const windows = pickupWindows(d);
   const facts = [windows.length ? windows.join(' and ') : 'No pickup hours this day'];
-  if (live.length) facts.push(plural(live.length, 'order'));
   if (owed) facts.push(`${money(owed)} to collect`);
   const rel = relDay(d);
   return `<div class="or-day">
     <div class="or-col">
       <div class="or-dayline"><h2>${esc(prettyDate(d, { weekday: 'long' }))} <em>${esc(prettyDate(d, { month: 'long', day: 'numeric' }))}</em></h2><p>${facts.map(esc).join('<i>\u00b7</i>')}</p></div>
-      ${day.length ? GROUPS.map(([s, label]) => {
-        const g = day.filter(o => (s === 'new' ? waiting(o) : o.status === s)).sort((a, b) => String(a.pickup.time || '99').localeCompare(String(b.pickup.time || '99')));
-        if (!g.length) return '';
-        return `<section class="or-group g-${s}"><h3><i aria-hidden="true"></i>${label}<span>${g.length}</span></h3><div class="tk-grid">${g.map(o => ticket(o)).join('')}</div></section>`;
-      }).join('') : `<div class="or-empty"><p>No pickups ${rel === 'Today' ? 'today' : rel === 'Tomorrow' ? 'tomorrow' : `on ${esc(rel)}`} yet.</p><small>When a customer orders on the website, it lands here right away.</small></div>`}
+      ${day.length ? `${todo.length ? `<div class="rw-list">${todo.map(o => ticket(o)).join('')}</div>` : '<p class="rw-done-all">All picked up.</p>'}
+      ${done.length ? `<details class="rw-done"${S.showDone ? ' open' : ''} data-done><summary>${esc(doneLabel)}</summary><div class="rw-list">${done.map(o => ticket(o, { state: true })).join('')}</div></details>` : ''}` : `<div class="or-empty"><p>No pickups ${rel === 'Today' ? 'today' : rel === 'Tomorrow' ? 'tomorrow' : `on ${esc(rel)}`} yet.</p><small>When a customer orders on the website, it lands here right away.</small></div>`}
     </div>
     ${live.length ? `<aside class="or-bake"><h3>To bake</h3><p class="bake-for">for ${esc(rel === 'Today' || rel === 'Tomorrow' ? rel.toLowerCase() : rel)}</p>${bakeList(live)}</aside>` : ''}
   </div>`;
@@ -1035,7 +1030,7 @@ function listView(list, empty, desc = false) {
   const dates = [...new Set(list.map(o => o.pickup.date))].sort();
   if (desc) dates.reverse();
   return dates.map(d => `<section class="or-group plain"><h3>${esc(longDate(d))}<span>${list.filter(o => o.pickup.date === d).length}</span></h3>
-    <div class="tk-grid">${list.filter(o => o.pickup.date === d).map(o => ticket(o, { state: true })).join('')}</div></section>`).join('');
+    <div class="rw-list">${list.filter(o => o.pickup.date === d).map(o => ticket(o, { state: true })).join('')}</div></section>`).join('');
 }
 
 function orderBody() {
@@ -1071,7 +1066,7 @@ function renderStrip() {
   const strip = $('[data-strip]');
   if (!strip) return;
   strip.innerHTML = `<span class="strip-ink" data-strip-ink aria-hidden="true"></span>${orderDays().map(dayTab).join('')}
-    <button type="button" data-day="past" class="past" aria-pressed="${S.day === 'past' && !S.query}"><span class="d-rel">Earlier</span><span class="d-num past-num">30<small>days</small></span><span class="d-n">History</span></button>`;
+    <button type="button" data-day="past" class="past" aria-pressed="${S.day === 'past' && !S.query}">Past orders</button>`;
   moveStripInk(false);
 }
 
@@ -1092,7 +1087,6 @@ function renderOrders() {
       <label class="search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg><span class="sr-only">Find an order</span><input type="search" data-osearch value="${esc(S.query)}" placeholder="Find an order" autocomplete="off"></label>
       ${REVIEW_TEXTS ? '<button type="button" class="btn text" data-rv-settings>Review texts</button>' : ''}
       <button type="button" class="btn text alert-btn${alerts.on() ? ' is-on' : ''}" data-alerts aria-pressed="${alerts.on()}">${alertLabel()}</button>
-      <button type="button" class="btn soft" data-refresh-orders title="${S.checkedAt ? `Last checked ${clock(S.checkedAt)}` : ''}">Refresh</button>
     </div>
   </div>
   <p class="pg-lede" data-orders-lede>${esc(ordersSummary())}</p>
@@ -1190,6 +1184,7 @@ async function deleteOrder(id) {
   } catch (err) { toast(err.message, true); }
 }
 
+document.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('[data-done]')) S.showDone = e.target.open; }, true);
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-status]');
   if (b) return setStatus(b.dataset.id, b.dataset.status);
