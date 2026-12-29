@@ -1041,3 +1041,4 @@ body.lp-open .ow .dl-foot { max-width: none; margin-right: calc(var(--lpw) + 16p
 .ow-practice[hidden] { display: none; }
 .ow-practice b { font-weight: 700; }
 .ow-practice button { min-height: 32px; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.tk-prac { justify-self: start; margin-top: 4px; padding: 4px 9px; border-radius: 999px; background: var(--wheat-soft); color: #3d2a0c; font: 600 14px/1.2 var(--sans); }
