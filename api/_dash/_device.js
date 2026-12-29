@@ -2,7 +2,7 @@
 // before any sign-in box. The username and password (_login.js) still come after this: a device alone opens nothing.
 //   An approved device keeps a long random code in a cookie. The database only holds a scrambled copy, so the table can't be used to get in.
 //   If the database is missing or a setting is wrong, the answer is always no.
-const { createHash, createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
+const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 const db = require('./_store.js');
 const NAME = `${require('./_client.js').id}_dev`, DAYS = 400;
 
@@ -23,11 +23,5 @@ const renew = (req, res) => keep(res, mine(req));
 // our way back in when no device is approved: DEVICE_KEY in Vercel, 20 characters or more. Shorter ones are ignored
 const isKey = s => { const k = process.env.DEVICE_KEY || ''; return k.length >= 20 && timingSafeEqual(createHash('sha256').update(k).digest(), createHash('sha256').update(String(s)).digest()); };
 
-// the one code for everybody, like K7MP-4XQT: always the same, never runs out, made from DEVICE_KEY so it isn't kept anywhere.
-// A new DEVICE_KEY makes a new code. Capitals, spaces and dashes don't matter when typing it, and there is no 0, O, 1, I or L to mix up
-const ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', plain = s => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '');
-const team = () => { const k = process.env.DEVICE_KEY || ''; if (k.length < 20) return ''; const b = createHmac('sha256', k).update(`${NAME}-code`).digest(); let c = ''; for (let i = 0; i < 8; i++) c += ABC[b.readUInt16BE(i * 2) % ABC.length]; return `${c.slice(0, 4)}-${c.slice(4)}`; };
-const isTeam = s => { const c = team(); return !!c && timingSafeEqual(createHash('sha256').update(plain(c)).digest(), createHash('sha256').update(plain(s)).digest()); };
-
 const gone = res => { res.setHeader('Cache-Control', 'no-store'); return res.status(404).json({ error: 'Not found.' }); };
-module.exports = { ok, keep, renew, isKey, team, isTeam, scramble, code, gone, has: req => !!mine(req) };
+module.exports = { ok, keep, renew, isKey, scramble, code, gone, has: req => !!mine(req) };
