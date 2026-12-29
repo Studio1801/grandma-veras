@@ -95,11 +95,16 @@ export async function saveReply(id, reply) {
   return all;
 }
 
+/* Practice mode: until Studio 1801 turns it off, nothing in the dashboard reaches the website. Publish is off, and the
+   switches that are normally live right away only change the draft. On unless it was turned off. */
+export async function practiceOn() { const p = (await readKeys('practice'))[0]; return !p || p.on !== false; }
+export async function setPractice(on) { await writeKeys({ practice: { on: Boolean(on), at: new Date().toISOString() } }); }
+
 /* Draft, preview and publish */
 export async function draftStatus() {
-  const [c, h] = await readKeys('draft_content', 'draft_hours');
+  const [c, h, p] = await readKeys('draft_content', 'draft_hours', 'practice');
   const times = [c && c.updatedAt, h && h.updatedAt].filter(Boolean).sort();
-  return { content: Boolean(c), hours: Boolean(h), any: Boolean(c || h), updatedAt: times[times.length - 1] || null };
+  return { content: Boolean(c), hours: Boolean(h), any: Boolean(c || h), practice: !p || p.on !== false, updatedAt: times[times.length - 1] || null };
 }
 
 export async function publishDrafts() {
@@ -118,7 +123,13 @@ export async function discardDrafts() { await delKeys(['draft_content', 'draft_h
 // Changes that go live right away (sold out, stock, item hours) are made to the live menu and to the draft, if there is one,
 // so publishing the draft later does not undo them.
 async function patchBoth(patch) {
-  const [liveRaw, draftRaw] = await readKeys('content', 'draft_content');
+  const [liveRaw, draftRaw, p] = await readKeys('content', 'draft_content', 'practice');
+  if (!p || p.on !== false) {
+    const only = upgradeContent(draftRaw || liveRaw || DEFAULT_CONTENT);
+    const hit = patch(only);
+    if (hit) { only.updatedAt = new Date().toISOString(); await writeKeys({ draft_content: cleanContent(only) }); }
+    return hit;
+  }
   const live = upgradeContent(liveRaw || DEFAULT_CONTENT);
   const draft = draftRaw ? upgradeContent(draftRaw) : null;
   const inLive = patch(live);

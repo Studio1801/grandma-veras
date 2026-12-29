@@ -1,16 +1,23 @@
-import { draftStatus, publishDrafts, discardDrafts, readBody, getContent } from './_store.js';
+import { draftStatus, publishDrafts, discardDrafts, practiceOn, setPractice, readBody, getContent } from './_store.js';
 import * as square from './_square.js';
 import { pushMenu } from './_catalog.js';
-import { requireOwner } from './_private.js';
+import { requireOwner, requireStudio } from './_private.js';
 
 // Owner only. GET: is there a draft? POST { action: 'publish' } puts the draft live. POST { action: 'discard' } throws it away.
+// POST { action: 'practice', on } (Studio 1801): practice mode on or off.
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (!(await requireOwner(req, res))) return;
   try {
     if (req.method === 'GET') return res.status(200).json(await draftStatus());
     if (req.method === 'POST') {
-      const { action } = await readBody(req);
+      const { action, on } = await readBody(req);
+      if (action === 'practice') {
+        if (!(await requireStudio(req, res))) return;
+        await setPractice(on);
+        return res.status(200).json({ status: await draftStatus() });
+      }
+      if (action === 'publish' && (await practiceOn())) return res.status(409).json({ error: 'Practice mode is on, so nothing goes on the website yet.' });
       if (action === 'publish') {
         const done = await publishDrafts();
         // The dashboard is the master for names and prices: publishing sends them to Square too.

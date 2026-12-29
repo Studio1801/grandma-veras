@@ -261,6 +261,7 @@ const ownerBody = `<div class="ow" data-owner>
     <p class="ow-login-wait" aria-live="polite"><img src="/logo.png" width="290" height="238" alt="">Opening your dashboard</p>
   </div>
   <div class="ow-app" data-dash data-tab="orders" hidden>
+    <p class="ow-practice" data-practice hidden></p>
     <div class="ow-band" data-band aria-hidden="true"><span class="band-photo" data-band-photo></span></div>
     <header class="ow-top">
       <a class="ow-brand" href="/" target="_blank" rel="noopener" aria-label="Grandma Vera's website, opens in a new tab"><img src="/logo.png" width="290" height="238" alt=""><span>Grandma Vera's</span></a>
@@ -283,7 +284,7 @@ const ownerBody = `<div class="ow" data-owner>
       <section class="ow-view" data-private data-v="site" hidden></section>
       <section class="ow-view" data-private data-v="reviews" hidden></section>
     </div>
-    <footer class="dl-foot"><span role="status" id="dl-say"></span><button type="button" id="dl-devs" hidden>Approved devices</button><button type="button" id="dl-login" hidden>Change your login</button><button type="button" id="dl-out" hidden>Sign out</button></footer>
+    <footer class="dl-foot"><span role="status" id="dl-say"></span><button type="button" id="dl-practice" hidden>Turn on practice mode</button><button type="button" id="dl-devs" hidden>Approved devices</button><button type="button" id="dl-login" hidden>Change your login</button><button type="button" id="dl-out" hidden>Sign out</button></footer>
   </div>
   <div class="ow-dock" data-private data-dock aria-live="polite"></div>
   <aside class="ow-sheet" data-private data-sheet hidden aria-modal="true" role="dialog" aria-labelledby="sheet-title"></aside>
