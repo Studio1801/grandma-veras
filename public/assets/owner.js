@@ -568,6 +568,8 @@ async function toggleAlerts(btn) {
 }
 
 /* ---------- Review texts ---------- */
+// Off for now (Dec 28, 2026). Set to true to bring back the buttons and the texts lined up after pickup.
+const REVIEW_TEXTS = false;
 // After an order is picked up, a thank-you text asking for a review is lined up. When it is due, it shows at the top of
 // Orders and one tap opens Messages with the text filled in. (Sending by itself needs a texting service, not set up.)
 const RV_KEY = 'gv-reviews';
@@ -605,6 +607,7 @@ function rvDue(delay, from = Date.now()) {
   return d.getTime();
 }
 function rvSchedule(o) {
+  if (!REVIEW_TEXTS) return;
   const cfg = rv.get();
   if (!cfg.on || cfg.log[o.id]) return;
   cfg.log[o.id] = { due: rvDue(cfg.delay) };
@@ -620,6 +623,7 @@ function rvMark(id, how) {
   rv.set(cfg);
 }
 function rvReady() {
+  if (!REVIEW_TEXTS) return [];
   const cfg = rv.get(); const now = Date.now();
   return S.orders.filter(o => { const l = cfg.log[o.id]; return l && !l.sent && !l.skipped && l.due <= now && o.status === 'picked-up'; });
 }
@@ -627,7 +631,7 @@ function rvLine(o) {
   const r = rvRating(o.id);
   if (r) return `<p class="tk-rv rated"><span class="tk-stars" aria-label="${r.stars} out of 5 stars">${'\u2605'.repeat(r.stars)}<i>${'\u2605'.repeat(5 - r.stars)}</i></span>${r.note ? ` <q>${esc(r.note)}</q>` : ''}</p>`;
   const l = rv.get().log[o.id];
-  if (!l || o.status !== 'picked-up') return '';
+  if (!REVIEW_TEXTS || !l || o.status !== 'picked-up') return '';
   const txt = l.sent ? 'Review text sent' : l.skipped ? 'Review text skipped' : l.due <= Date.now() ? 'Review text ready to send' : `Review text at ${clock(new Date(l.due))}${new Date(l.due).toDateString() !== new Date().toDateString() ? ' tomorrow' : ''}`;
   return `<p class="tk-rv${l.sent ? ' done' : ''}">${esc(txt)}</p>`;
 }
@@ -806,7 +810,7 @@ function renderReviews() {
   const open = list.filter(r => !r.reply).length;
   const shown = rvwFilter === 'open' ? list.filter(r => !r.reply) : list;
   V('reviews').innerHTML = `
-  <div class="pg-head"><h1 class="pg-title">Reviews</h1><div class="pg-actions"><button type="button" class="btn soft" data-rv-settings>Review texts</button></div></div>
+  <div class="pg-head"><h1 class="pg-title">Reviews</h1>${REVIEW_TEXTS ? '<div class="pg-actions"><button type="button" class="btn soft" data-rv-settings>Review texts</button></div>' : ''}</div>
   <p class="pg-lede">${n ? `${avg.toFixed(1)} out of 5 from ${plural(n, 'rating')}${open ? `, ${open} waiting for a reply` : ', all replied to'}.` : 'What customers say after they pick up. Ratings land here the moment they send them.'}</p>
   <div class="rvw">
     <aside class="rvw-side">
@@ -823,7 +827,7 @@ function renderReviews() {
     </aside>
     <div class="rvw-main">
       <div class="rvw-filter" role="group" aria-label="Which ratings"><button type="button" data-rvw-f="all" aria-pressed="${rvwFilter === 'all'}">All<span>${n}</span></button><button type="button" data-rvw-f="open" aria-pressed="${rvwFilter === 'open'}">Needs a reply<span>${open}</span></button>${list.some(r => r.sample) ? '<button type="button" class="rvw-clear" data-rvw-clear>Remove samples</button>' : ''}</div>
-      ${shown.length ? shown.map(reviewCard).join('') : `<div class="or-empty"><p>${n ? 'Every rating has a reply.' : 'No ratings yet.'}</p><small>${n ? 'Nice work.' : 'When a customer picks up, the review text asks them how it was. Their stars and comment show up here.'}</small></div>`}
+      ${shown.length ? shown.map(reviewCard).join('') : `<div class="or-empty"><p>${n ? 'Every rating has a reply.' : 'No ratings yet.'}</p><small>${n ? 'Nice work.' : REVIEW_TEXTS ? 'When a customer picks up, the review text asks them how it was. Their stars and comment show up here.' : 'Stars and comments from customers show up here.'}</small></div>`}
     </div>
   </div>`;
   $$('[data-grow]', V('reviews')).forEach(grow);
@@ -1029,7 +1033,7 @@ function renderOrders() {
     <h1 class="pg-title">Orders</h1>
     <div class="pg-actions">
       <label class="search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg><span class="sr-only">Find an order</span><input type="search" data-osearch value="${esc(S.query)}" placeholder="Find an order" autocomplete="off"></label>
-      <button type="button" class="btn text" data-rv-settings>Review texts</button>
+      ${REVIEW_TEXTS ? '<button type="button" class="btn text" data-rv-settings>Review texts</button>' : ''}
       <button type="button" class="btn text alert-btn${alerts.on() ? ' is-on' : ''}" data-alerts aria-pressed="${alerts.on()}">${alertLabel()}</button>
       <button type="button" class="btn soft" data-refresh-orders title="${S.checkedAt ? `Last checked ${clock(S.checkedAt)}` : ''}">Refresh</button>
     </div>
