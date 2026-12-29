@@ -10,8 +10,9 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const TABS = ['orders', 'menu', 'hours', 'site', 'reviews'];
 const AREA_NAMES = { menu: 'Menu', hours: 'Hours', site: 'Website' };
-const GROUPS = [['new', 'To pack'], ['ready', 'Ready for pickup'], ['picked-up', 'Picked up'], ['cancelled', 'Cancelled']];
-const STATE = { new: 'To pack', ready: 'Ready', 'picked-up': 'Picked up', cancelled: 'Cancelled' };
+// One step for him: an order waits, then it is picked up. 'ready' can still come from the Square app, and counts as waiting.
+const GROUPS = [['new', 'Waiting for pickup'], ['picked-up', 'Picked up'], ['cancelled', 'Cancelled']];
+const STATE = { new: 'Waiting', ready: 'Waiting', 'picked-up': 'Picked up', cancelled: 'Cancelled' };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- Who is signed in ---------- */
@@ -75,13 +76,13 @@ function transition(update, kind = 'fade') {
 }
 
 // A calm confirm box instead of the browser's own.
-function ask({ title, text = '', ok = 'OK', cancel = 'Go back', danger = false }) {
+function ask({ title, text = '', ok = 'OK', cancel = 'Go back', danger = false, more = '' }) {
   return new Promise(resolve => {
     const m = $('[data-modal]');
     const last = document.activeElement;
-    m.innerHTML = `<div class="ow-modal-card" role="alertdialog" aria-modal="true" aria-labelledby="m-title"${text ? ' aria-describedby="m-text"' : ''}>
+    m.innerHTML = `<div class="ow-modal-card" role="alertdialog" aria-modal="true" aria-labelledby="m-title" aria-describedby="m-text">
       <h2 id="m-title">${esc(title)}</h2>
-      ${text ? `<p id="m-text">${esc(text)}</p>` : ''}
+      <div id="m-text">${more}${text ? `<p>${esc(text)}</p>` : ''}</div>
       <div class="ow-modal-actions"><button type="button" class="btn text" data-no>${esc(cancel)}</button><button type="button" class="btn ${danger ? 'danger' : 'primary'}" data-yes>${esc(ok)}</button></div>
     </div>`;
     m.hidden = false;
@@ -236,7 +237,7 @@ function renderChrome() {
   lpPushSoon();
   const areas = changedAreas();
   $$('[data-dot]').forEach(d => { d.hidden = !areas.includes(d.dataset.dot); });
-  const fresh = S.orders.filter(o => o.status === 'new' && o.pickup.date >= todayYMD()).length;
+  const fresh = S.orders.filter(o => waiting(o) && o.pickup.date >= todayYMD()).length;
   const badge = $('[data-new-count]');
   if (badge) { badge.hidden = !fresh; badge.textContent = fresh; }
 
@@ -890,7 +891,7 @@ function practiceOrders() {
   const some = n => names.filter(x => x.id && x.sizes.length).slice(n, n + 2).map((x, i) => [x.id, i + 1]);
   return [
     ['A', 'new', open, 'kitchen', '10:00', 'Maria', [['empanadas', 6], ['pao-de-queijo', 4]], 'Can you cut the empanadas in half?'],
-    ['B', 'ready', open, 'kitchen', '11:30', 'James', [['churros', 3], ['scones', 2]], ''],
+    ['B', 'new', open, 'kitchen', '11:30', 'James', [['churros', 3], ['scones', 2]], ''],
     ['C', 'picked-up', open, 'kitchen', '09:30', 'Priya', [['chocolate-chip-cookie', 6]], ''],
     ['D', 'new', next, 'kitchen', '12:00', 'Daniel', [['empanadas', 12, 'frozen'], ['apple-turnover', 2]], 'Frozen ones are for later this week.'],
     ['E', 'new', marketDay, market && market.id, market && market.market.from, 'Sofia', [['churros', 4], ['pao-de-queijo', 6]], '']
@@ -900,7 +901,7 @@ function practiceOrders() {
     if (!date || !items.length || done[id] === 'deleted') return null;
     const p = spots.find(x => x.id === spot);
     return {
-      id, practice: true, status: done[id] || status, createdAt: new Date().toISOString(), payment: 'Pay at pickup',
+      id, practice: true, status: done[id] || status, createdAt: new Date().toISOString(), payment: 'Paid online',
       customer: { name, phone: `240-555-010${n + 1}` },
       pickup: { spot, place: p.label, address: p.detail, date, time, timeLabel: fmtTime(time), window: spotWindow(S.hours, spot, date) || '' },
       items, total: items.reduce((a, i) => a + i.total, 0), notes
@@ -938,7 +939,7 @@ function orderDays() {
 
 function defaultDay() {
   const today = todayYMD();
-  const open = S.orders.filter(o => o.pickup.date >= today && (o.status === 'new' || o.status === 'ready')).map(o => o.pickup.date).sort();
+  const open = S.orders.filter(o => o.pickup.date >= today && waiting(o)).map(o => o.pickup.date).sort();
   return open[0] || today;
 }
 
@@ -951,11 +952,11 @@ function pickupWindows(d) {
   return out;
 }
 
+const waiting = o => o.status === 'new' || o.status === 'ready';
 function actionsFor(o) {
   const b = (status, label, cls) => `<button type="button" class="btn ${cls}" data-status="${status}" data-id="${esc(o.id)}">${label}</button>`;
-  if (o.status === 'new') return b('cancelled', 'Cancel', 'text sm') + b('ready', 'Mark ready', 'primary sm');
-  if (o.status === 'ready') return b('new', 'Not yet', 'text sm') + b('picked-up', 'Picked up', 'primary sm');
-  if (o.status === 'picked-up') return b('ready', 'Undo', 'text sm');
+  if (waiting(o)) return b('cancelled', 'Cancel', 'text sm') + b('picked-up', 'Picked up', 'primary sm');
+  if (o.status === 'picked-up') return b('new', 'Undo', 'text sm');
   return `<button type="button" class="btn text sm danger-text" data-delete-order="${esc(o.id)}">Delete</button>` + b('new', 'Restore', 'soft sm');
 }
 
@@ -965,7 +966,7 @@ function ticket(o, { state = false } = {}) {
   return `<article class="tk s-${esc(o.status)}" style="--vtn: tk-${esc(o.id)}" data-order="${esc(o.id)}">
     <header class="tk-head">
       <h4>${esc(o.customer.name)}</h4>
-      ${state ? `<span class="tk-state s-${esc(o.status)}">${STATE[o.status] || 'To pack'}</span>` : o.pickup.timeLabel ? `<span class="tk-time">${esc(o.pickup.timeLabel)}</span>` : `<span class="tk-code">${esc(o.id)}</span>`}
+      ${state ? `<span class="tk-state s-${esc(o.status)}">${STATE[o.status] || 'Waiting'}</span>` : o.pickup.timeLabel ? `<span class="tk-time">${esc(o.pickup.timeLabel)}</span>` : `<span class="tk-code">${esc(o.id)}</span>`}
     </header>
     <p class="tk-sub"><a href="tel:${esc(phone.replace(/[^\d+]/g, ''))}">${esc(phone)}</a>${o.customer.email ? `<a href="mailto:${esc(o.customer.email)}">${esc(o.customer.email)}</a>` : ''}<span>${esc(where)}</span>${o.practice ? '<span class="tk-prac">Practice order, not a real one</span>' : ''}</p>
     <span class="tk-tear" aria-hidden="true"></span>
@@ -973,7 +974,7 @@ function ticket(o, { state = false } = {}) {
     ${o.notes ? `<p class="tk-note">${esc(o.notes)}</p>` : ''}
     ${rvLine(o)}
     <footer class="tk-foot">
-      <p class="tk-total"><small>Pay at pickup</small><strong>${money(orderTotal(o))}</strong></p>
+      <p class="tk-total"><small>${o.payment === 'Paid online' ? 'Paid online' : 'Pay at pickup'}</small><strong>${money(orderTotal(o))}</strong></p>
       <div class="tk-acts">${actionsFor(o)}</div>
     </footer>
   </article>`;
@@ -992,7 +993,7 @@ function bakeList(list) {
 
 function dayTab(d) {
   const n = S.orders.filter(o => o.pickup.date === d && o.status !== 'cancelled').length;
-  const todo = S.orders.filter(o => o.pickup.date === d && o.status === 'new').length;
+  const todo = S.orders.filter(o => o.pickup.date === d && waiting(o)).length;
   const rel = relDay(d);
   return `<button type="button" data-day="${d}" aria-pressed="${S.day === d && !S.query}">
     <span class="d-rel">${esc(rel === 'Today' || rel === 'Tomorrow' ? rel : prettyDate(d, { weekday: 'short' }))}${todo ? '<i class="todo"></i>' : ''}</span>
@@ -1004,7 +1005,7 @@ function dayTab(d) {
 function dayView(d) {
   const day = S.orders.filter(o => o.pickup.date === d);
   const live = day.filter(o => o.status !== 'cancelled');
-  const owed = live.filter(o => o.status !== 'picked-up').reduce((s, o) => s + orderTotal(o), 0);
+  const owed = live.filter(o => o.status !== 'picked-up' && o.payment !== 'Paid online').reduce((s, o) => s + orderTotal(o), 0);
   const windows = pickupWindows(d);
   const facts = [windows.length ? windows.join(' and ') : 'No pickup hours this day'];
   if (live.length) facts.push(plural(live.length, 'order'));
@@ -1014,7 +1015,7 @@ function dayView(d) {
     <div class="or-col">
       <div class="or-dayline"><h2>${esc(prettyDate(d, { weekday: 'long' }))} <em>${esc(prettyDate(d, { month: 'long', day: 'numeric' }))}</em></h2><p>${facts.map(esc).join('<i>\u00b7</i>')}</p></div>
       ${day.length ? GROUPS.map(([s, label]) => {
-        const g = day.filter(o => o.status === s).sort((a, b) => String(a.pickup.time || '99').localeCompare(String(b.pickup.time || '99')));
+        const g = day.filter(o => (s === 'new' ? waiting(o) : o.status === s)).sort((a, b) => String(a.pickup.time || '99').localeCompare(String(b.pickup.time || '99')));
         if (!g.length) return '';
         return `<section class="or-group g-${s}"><h3><i aria-hidden="true"></i>${label}<span>${g.length}</span></h3><div class="tk-grid">${g.map(o => ticket(o)).join('')}</div></section>`;
       }).join('') : `<div class="or-empty"><p>No pickups ${rel === 'Today' ? 'today' : rel === 'Tomorrow' ? 'tomorrow' : `on ${esc(rel)}`} yet.</p><small>When a customer orders on the website, it lands here right away.</small></div>`}
@@ -1071,10 +1072,9 @@ function renderStrip() {
 function ordersSummary() {
   const today = todayYMD();
   const up = S.orders.filter(o => o.pickup.date >= today && o.status !== 'cancelled' && o.status !== 'picked-up');
-  const pack = up.filter(o => o.status === 'new').length;
-  const owed = up.reduce((s, o) => s + orderTotal(o), 0);
+  const owed = up.filter(o => o.payment !== 'Paid online').reduce((s, o) => s + orderTotal(o), 0);
   if (!up.length) return 'Nothing waiting right now. New orders show up here the moment they come in.';
-  return `${plural(up.length, 'order')} coming up${pack ? `, ${pack} still to pack` : ', all packed'}. ${money(owed)} to collect at pickup.`;
+  return `${plural(up.length, 'order')} coming up.${owed ? ` ${money(owed)} to collect at pickup.` : ''}`;
 }
 
 function renderOrders() {
@@ -1161,7 +1161,7 @@ async function setStatus(id, status) {
     await api('/api/orders', { id, status });
     if (status === 'picked-up') rvSchedule(o); else if (before === 'picked-up') rvUnschedule(id);
     if (status === 'picked-up' || before === 'picked-up') refreshOrderBody('fade');
-    toast(status === 'ready' ? `${o.customer.name}'s order is ready.` : status === 'picked-up' ? `${o.customer.name} picked up. All done.` : status === 'cancelled' ? `${o.customer.name}'s order is cancelled.` : 'Moved back.');
+    toast(status === 'picked-up' ? `${o.customer.name} picked up. All done.` : status === 'cancelled' ? `${o.customer.name}'s order is cancelled.` : 'Moved back.');
   } catch (err) {
     o.status = before;
     refreshOrderBody();
@@ -1241,6 +1241,7 @@ function renderMenu() {
 async function setSoldOut(gi, ii, onMenu, input) {
   const it = S.content.menu[gi].items[ii];
   const hidden = !onMenu;
+  if (hidden && !(await checkSoldOut(it))) { input.checked = true; return; }
   const row = input.closest('.mn-item');
   const apply = h => {
     if (h) it.hidden = true; else delete it.hidden;
@@ -1417,9 +1418,9 @@ function stockCal() {
     const win = itemWindow(it, d);
     const cls = ['sc', past && 'past', !open && 'shut', own && 'own', ownT && 'own-t', cap === 0 && 'zero', cap !== null && used >= cap && cap > 0 && 'full', stk.day === d && 'pick'].filter(Boolean).join(' ');
     const big = cap === null ? '' : String(cap);
-    return `<button type="button" class="${cls}" data-sc="${d}"${past ? ' disabled' : ''} aria-label="${esc(prettyDate(d, { weekday: 'long', month: 'long', day: 'numeric' }))}: ${cap === null ? 'no limit' : cap === 0 ? 'none' : cap}${used ? `, ${used} ordered` : ''}">
-      <span class="sc-d">${Number(d.slice(8))}</span>
-      ${!past && open ? `<span class="sc-n">${big}</span><span class="sc-u">${used ? `${used} ordered` : cap === 0 ? 'None' : ''}</span>${win ? `<span class="sc-t">${shortT(win[0])} to ${shortT(win[1])}</span>` : ''}` : !past ? '<span class="sc-u">No pickup</span>' : ''}
+    return `<button type="button" class="${cls}" data-sc="${d}"${past ? ' disabled' : ''}>
+      <span class="sr-only">${esc(prettyDate(d, { weekday: 'long', month: 'long' }))} </span><span class="sc-d">${Number(d.slice(8))}</span>
+      ${!past && open ? `<span class="sr-only">, you can sell ${cap === null ? 'any number' : ''}</span><span class="sc-n">${big}</span><span class="sc-u">${used ? `${used} ordered` : cap === 0 ? 'None' : ''}</span>${win ? `<span class="sc-t">${shortT(win[0])} to ${shortT(win[1])}</span>` : ''}` : !past ? '<span class="sc-u">No pickup</span>' : ''}
     </button>`;
   }).join('');
   return `<div class="sc-top">
@@ -1491,8 +1492,60 @@ function openStockSheet(gi, ii, keep) {
 
 function drawStock() { const c = $('[data-sc-cal]'); if (c) c.innerHTML = stockCal(); }
 
+/* ---------- A check before stock changes ---------- */
+// Shows now, after, and the orders already in, before anything is saved. Orders already in are never changed or cancelled.
+const comingOrders = id => S.orders.filter(o => o.pickup.date >= todayYMD() && waiting(o) && (o.items || []).some(i => String(i.key || '').split('.')[0] === id));
+const dayName = d => prettyDate(d, { weekday: 'short', month: 'short', day: 'numeric' });
+const amount = v => (v === null || v === undefined ? 'No limit' : v === 0 ? 'None' : String(v));
+function checkChange({ title, rows, say, orders = [], id = '', ok = 'Save', danger = false }) {
+  const list = orders.slice(0, 5).map(o => `<li><b>${esc(o.customer.name)}</b><span>${esc(dayName(o.pickup.date))}${o.pickup.timeLabel ? `, ${esc(o.pickup.timeLabel)}` : ''}</span><span>${(o.items || []).filter(i => String(i.key || '').split('.')[0] === id).reduce((n, i) => n + i.qty, 0)}</span></li>`).join('');
+  const more = `<dl class="chk">${rows.map(([what, now, after]) => `<div><dt>${esc(what)}</dt><dd>${now === after ? `<b>${esc(now)}</b>` : `<span class="sr-only">Now </span>${esc(now)}<i aria-hidden="true">\u2192</i><span class="sr-only">After </span><b>${esc(after)}</b>`}</dd></div>`).join('')}</dl>
+    ${orders.length ? `<div class="chk-stop"><p><b>${plural(orders.length, 'order')} already ${orders.length === 1 ? 'has' : 'have'} this.</b> You still need to make ${orders.length === 1 ? 'it' : 'them'}. Nothing is cancelled.</p><ul>${list}${orders.length > 5 ? `<li><span>and ${orders.length - 5} more</span></li>` : ''}</ul></div>` : ''}`;
+  return ask({ title, more, text: `${say}${S.status.practice ? ' You are in practice mode, so the website does not change.' : ''}`, ok, cancel: 'Go back', danger });
+}
+function checkStock(it, date, value) {
+  const now = date ? stockFor(it, date) : maxPerDay(it) || null;
+  const usual = maxPerDay(it) || null;
+  const after = date ? (value === null ? usual : value) : value || null;
+  if (now === after && !(date && value === null)) { toast('Nothing changed.'); return false; }
+  if (date) {
+    const had = bookedFor(it.id, date);
+    const short = after !== null && after < had;
+    const left = after === null ? null : Math.max(0, after - had);
+    return checkChange({
+      title: `${it.name}, ${dayName(date)}`, id: it.id, rows: [['How many you can sell', amount(now), amount(after)], ...(had ? [['Already ordered', String(had), String(had)]] : [])],
+      say: after === null ? 'Customers can order as many as they like for this day.' : left ? `Customers can still order ${left} for this day.` : 'Customers see it as sold out for this day.',
+      orders: short ? comingOrders(it.id).filter(o => o.pickup.date === date) : [], ok: left === 0 ? 'Stop selling it' : 'Save', danger: left === 0
+    });
+  }
+  // The every-day number: days with their own number keep it.
+  const own = Object.keys(it.stock || {}).filter(d => d >= todayYMD());
+  const full = after === null ? [] : [...new Set(comingOrders(it.id).map(o => o.pickup.date))].filter(d => !own.includes(d) && bookedFor(it.id, d) > after);
+  return checkChange({
+    title: `${it.name}, every day`, id: it.id, rows: [['How many you can sell a day', amount(now), amount(after)]],
+    say: `${after === null ? 'Customers can order as many as they like.' : `After ${after} for one day, customers see it as sold out for that day.`}${own.length ? ` ${plural(own.length, 'day')} you set by hand ${own.length === 1 ? 'keeps its' : 'keep their'} own number.` : ''}`,
+    orders: comingOrders(it.id).filter(o => full.includes(o.pickup.date))
+  });
+}
+function checkTimes(it, date, win) {
+  const say = w => (w ? fmtRange(w[0], w[1]) : 'All opening hours');
+  const now = itemWindow(date ? it : { window: it.window }, date);
+  const after = win ? [win.from, win.to] : date && it.window ? [it.window.from, it.window.to] : null;
+  if (say(now) === say(after)) { if (date && it.windows && it.windows[date]) return true; toast('Nothing changed.'); return false; }
+  const out = after ? comingOrders(it.id).filter(o => (date ? o.pickup.date === date : !(it.windows && it.windows[o.pickup.date])) && o.pickup.time && (o.pickup.time < after[0] || o.pickup.time >= after[1])) : [];
+  return checkChange({
+    title: `${it.name}, ${date ? dayName(date) : 'every day'}`, id: it.id, rows: [['Pickup hours', say(now), say(after)]],
+    say: after ? 'Customers who order this can only pick up in these hours.' : 'Customers can pick this up any time you are open.', orders: out
+  });
+}
+const checkSoldOut = it => checkChange({
+  title: `Mark ${it.name} sold out?`, id: it.id, rows: [['On the menu', 'Available', 'Sold out']],
+  say: 'Nobody can order it, for any day, until you switch it back on.', orders: comingOrders(it.id), ok: 'Mark it sold out', danger: true
+});
+
 async function saveStock(date, value) {
   const it = S.content.menu[stk.gi].items[stk.ii];
+  if (!(await checkStock(it, date, value))) return;
   const apply = (target, v) => {
     if (!target) return;
     if (date) {
@@ -1519,6 +1572,7 @@ async function saveStock(date, value) {
 
 async function saveTimes(date, win) {
   const it = S.content.menu[stk.gi].items[stk.ii];
+  if (!(await checkTimes(it, date, win))) return;
   const apply = target => {
     if (!target) return;
     if (date) {
