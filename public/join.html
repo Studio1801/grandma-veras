@@ -16,22 +16,20 @@ label{display:block;text-align:left;font-weight:600;margin-bottom:8px}input{widt
 <main>
   <img src="/logo.png" alt="Grandma Vera's Bakery" width="150">
   <h1>Approve this device</h1>
-  <p id="say">You’ll be able to open the dashboard in this browser, on this device. You still sign in after.</p>
+  <p id="say">Type the code from Studio 1801. You only do this once in this browser, then you sign in.</p>
   <form id="f" novalidate>
-    <div id="type" hidden><label for="code">Invite code</label><input id="code" type="password" autocomplete="off" aria-describedby="err"></div>
+    <div id="type"><label for="code">Code</label><input id="code" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-describedby="err"></div>
     <p class="err" id="err" role="alert"></p>
     <button class="btn" id="go">Approve this device</button>
   </form>
   <noscript><p>Turn on JavaScript to approve this device.</p></noscript>
 </main>
 <script>
-/* An invite link is /join#CODE. What comes after # stays in the browser: it is never sent as part of an address, so it doesn't end up in logs,
-   and a message app that peeks at the link can't use it up. Nothing happens until the button is pressed. */
+/* One link and one code for everybody. The code is never in the link, so passing the link around isn't enough. */
 (()=>{
-const $=id=>document.getElementById(id),code=decodeURIComponent(location.hash.slice(1)),B='Approve this device';
-if(!code){$('type').hidden=false;$('say').textContent='Type the code from Studio 1801. If you got a link, open that link instead.'}
-$('f').onsubmit=async e=>{e.preventDefault();const v=code||$('code').value.trim(),b=$('go'),bad=t=>{$('err').textContent=t;b.disabled=false;b.textContent=B;(code?b:$('code')).focus()};
-  $('err').textContent='';if(!v)return bad('Type your invite code.');b.disabled=true;b.textContent='One moment…';
+const $=id=>document.getElementById(id),B='Approve this device';
+$('f').onsubmit=async e=>{e.preventDefault();const v=$('code').value.trim(),b=$('go'),bad=t=>{$('err').textContent=t;b.disabled=false;b.textContent=B;$('code').focus()};
+  $('err').textContent='';if(!v)return bad('Type the code first.');b.disabled=true;b.textContent='One moment…';
   try{const r=await fetch('/api/device',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({invite:v})}),x=await r.json().catch(()=>({}));if(!r.ok)return bad(x.error||'That didn’t work. Try again in a minute.');location.replace('/owner')}
   catch(x){bad('You’re not online. Try again.')}};
 })();

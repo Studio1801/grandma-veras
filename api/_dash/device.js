@@ -1,5 +1,5 @@
-// POST   /api/device { invite }     let this device in: the code in our link (the same for everybody, never runs out), or DEVICE_KEY from Vercel
-// GET    /api/device                 admin only: approved devices and the link
+// POST   /api/device { invite }     let this device in: our code (the same for everybody, never runs out), or DEVICE_KEY from Vercel
+// GET    /api/device                 admin only: approved devices, the link and the code
 // PUT    /api/device { name }        admin only: make an invite. The code is shown once and never kept
 // DELETE /api/device { id | invite } admin only: remove a device or cancel an invite. It stops working right away
 const db = require('./_store.js');
@@ -19,15 +19,15 @@ module.exports = async (req, res) => {
     if (req.method === 'POST') {
       if (here) return res.status(200).json({ ok: true }); // already in: the invite isn't used up
       const s = typeof b.invite === 'string' ? b.invite.trim().slice(0, 200) : '', c = device.code();
-      if (device.isLink(s)) {
-        await db.addDevice(device.scramble(c), 'Opened with the link');
+      if (device.isTeam(s)) {
+        await db.addDevice(device.scramble(c), 'Opened with the code');
         device.keep(res, c);
         return res.status(200).json({ ok: true });
       }
       if (s && await db.useInvite(device.scramble(s), device.scramble(c), DAYS)) { device.keep(res, c); return res.status(200).json({ ok: true }); }
       const ip = login.ip(req), n = await db.tries(ip, 'dev');
       if (n.mine >= 8 || n.all >= 60) return res.status(429).json({ error: 'Too many tries. Wait 15 minutes, then try again.' });
-      if (!device.isKey(s)) { await db.missed(ip, 'dev'); return res.status(401).json({ error: 'This link doesn’t work anymore. ' + client.help + ' for a new one.' }); }
+      if (!device.isKey(s)) { await db.missed(ip, 'dev'); return res.status(401).json({ error: 'That code isn’t right. Check it and try again. ' + client.help + ' if you need it.' }); }
       await db.addDevice(device.scramble(c), 'Studio 1801 (backup key)');
       device.keep(res, c);
       return res.status(200).json({ ok: true });
@@ -36,7 +36,7 @@ module.exports = async (req, res) => {
     if (!me || me.who !== 'a') return device.gone(res);
     if (req.method === 'GET') {
       const l = await db.devices(DAYS);
-      return res.status(200).json({ devices: l.devices.map(d => ({ ...d, here: d.id === here.id })), invites: l.invites, link: device.link(), share: share() });
+      return res.status(200).json({ devices: l.devices.map(d => ({ ...d, here: d.id === here.id })), invites: l.invites, team: device.team(), share: share() });
     }
     if (req.method === 'PUT') {
       const name = String(b.name == null ? '' : b.name).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
